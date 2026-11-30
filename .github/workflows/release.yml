@@ -95,6 +95,7 @@ jobs:
       # this package can resolve the matching rc of 10xgraph (published first).
       - name: Install the wheel for the SBOM
         run: |
+          mkdir -p dist-sbom
           uv venv "$RUNNER_TEMP/sbom-env"
           uv pip install --python "$RUNNER_TEMP/sbom-env" --prerelease allow dist/*.whl
 
