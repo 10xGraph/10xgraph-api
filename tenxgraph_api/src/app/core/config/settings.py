@@ -92,6 +92,9 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     # "text" (one readable line) or "json" (one JSON object per line, for log pipelines).
     LOG_FORMAT: str = "text"
+    # False keeps tokens, passwords, signed URLs and DSN passwords in the console logs and in
+    # Sentry, for local debugging. Keep it true anywhere real credentials pass through.
+    LOG_REDACT_SECRETS: bool = True
     # When true, MODE=production refuses to start on the settings it otherwise only warns
     # about: wildcard ALLOWED_HOST, wildcard ORIGINS, and enabled API docs. Unset means on in
     # production and off in development; STRICT_PRODUCTION_CHECKS=false opts out.
@@ -335,6 +338,11 @@ class Settings(BaseSettings):
                     "LOG_LEVEL=%s in production writes request and run details to the logs. "
                     "Use INFO or WARNING.",
                     self.LOG_LEVEL,
+                )
+            if not self.LOG_REDACT_SECRETS:
+                logger.warning(
+                    "LOG_REDACT_SECRETS=false in production writes tokens and passwords to the "
+                    "logs and Sentry. Set it to true."
                 )
 
         return self

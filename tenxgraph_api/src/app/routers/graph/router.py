@@ -33,7 +33,6 @@ from tenxgraph_api.src.app.core.auth.permissions import (
     run_credential,
     ws_bearer_subprotocol,  # noqa: F401
 )
-from tenxgraph_api.src.app.core.config.settings import is_production
 from tenxgraph_api.src.app.core.exceptions.client_errors import (  # noqa: F401
     _sanitize_error_message,
     client_error,
@@ -288,9 +287,9 @@ async def stream_graph(
 
 @router.get(
     "/v1/graph",
-    summary="Invoke graph execution",
+    summary="Get graph details",
     responses=generate_swagger_responses(GraphSchema),
-    description="Execute the graph with the provided input and return the final result",
+    description="Return the structure of the graph: its nodes, edges and graph info.",
     openapi_extra={},
 )
 async def graph_details(
@@ -298,14 +297,12 @@ async def graph_details(
     service: GraphService = InjectFastAPI(GraphService),
     identity: Identity | None = Depends(RequirePermission("graph", "read")),
 ):
-    """
-    Invoke the graph with the provided input and return the final result.
-    """
+    """Return the graph's nodes, edges and info."""
     logger.info("Graph getting details")
 
     result: GraphSchema = await service.graph_details()
 
-    logger.info("Graph invoke completed successfully")
+    logger.info("Graph details returned successfully")
 
     return success_response(
         result,
@@ -359,8 +356,7 @@ async def observability(
     identity: Identity | None = Depends(RequirePermission("graph", "read")),
 ):
     """Return the reconstructed observability trace for a thread."""
-    if not is_production():
-        logger.info("Observability requested for thread %s", log_safe(thread_id))
+    logger.info("Observability requested for thread %s", log_safe(thread_id))
 
     result: ObservabilitySchema = await service.get_observability(thread_id, identity, run_id)
 
@@ -372,9 +368,9 @@ async def observability(
 
 @router.get(
     "/v1/graph:StateSchema",
-    summary="Invoke graph execution",
+    summary="Get graph state schema",
     responses=generate_swagger_responses(GraphSchema),
-    description="Execute the graph with the provided input and return the final result",
+    description="Return the JSON schema of the graph's state.",
     openapi_extra={},
 )
 async def state_schema(
@@ -382,14 +378,12 @@ async def state_schema(
     service: GraphService = InjectFastAPI(GraphService),
     identity: Identity | None = Depends(RequirePermission("graph", "read")),
 ):
-    """
-    Invoke the graph with the provided input and return the final result.
-    """
+    """Return the JSON schema of the graph state."""
     logger.info("Graph getting details")
 
     result: dict = await service.get_state_schema()
 
-    logger.info("Graph invoke completed successfully")
+    logger.info("Graph state schema returned successfully")
 
     return success_response(
         result,
@@ -423,8 +417,7 @@ async def stop_graph(
     Returns:
         Status information about the stop operation
     """
-    if not is_production():
-        logger.info("Graph stop request received for thread: %s", log_safe(stop_request.thread_id))
+    logger.info("Graph stop request received for thread: %s", log_safe(stop_request.thread_id))
 
     await require_thread(service.checkpointer, identity, stop_request.thread_id)
     result = await service.stop_graph(stop_request.thread_id, identity, stop_request.config)
@@ -436,8 +429,7 @@ async def stop_graph(
         identity=identity,
     )
 
-    if not is_production():
-        logger.info("Graph stop completed for thread %s", log_safe(stop_request.thread_id))
+    logger.info("Graph stop completed for thread %s", log_safe(stop_request.thread_id))
 
     return success_response(
         result,
@@ -486,8 +478,7 @@ async def fix_graph(
         HTTPException: If the fix operation fails or if no state is found
             for the given thread_id
     """
-    if not is_production():
-        logger.info("Graph fix request received for thread: %s", log_safe(fix_request.thread_id))
+    logger.info("Graph fix request received for thread: %s", log_safe(fix_request.thread_id))
 
     # Fix writes state, so it stays in the caller's own threads whatever their reach.
     await require_thread(service.checkpointer, identity, fix_request.thread_id, run=True)
@@ -505,8 +496,7 @@ async def fix_graph(
         identity=identity,
     )
 
-    if not is_production():
-        logger.info("Graph fix completed for thread %s", log_safe(fix_request.thread_id))
+    logger.info("Graph fix completed for thread %s", log_safe(fix_request.thread_id))
 
     return success_response(
         result,

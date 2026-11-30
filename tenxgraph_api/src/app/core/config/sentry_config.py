@@ -1,8 +1,11 @@
 import logging
+from typing import Any
 
 from fastapi import Depends
 
 from tenxgraph_api.src.app.core import Settings, get_settings, logger
+from tenxgraph_api.src.app.core.config.setup_logs import log_user_id
+from tenxgraph_api.src.app.core.utils.log_sanitizer import redact_text
 
 
 # Sentry's default logging integration turns every ERROR log into an event. Handled client
@@ -16,6 +19,62 @@ SENTRY_EVENT_LEVEL = logging.ERROR
 SENTRY_FAILED_STATUS_CODES = frozenset(range(500, 600))
 
 
+# LOG_REDACT_SECRETS, read once by ``init_sentry``. The hooks must not call ``get_settings``:
+# a log line written while the settings are built would build them a second time.
+_redact_secrets = True
+
+
+def _redact(value: Any) -> Any:
+    # LOG_REDACT_SECRETS=false keeps secrets in Sentry too, as on stdout (local debugging).
+    if isinstance(value, str) and _redact_secrets:
+        return redact_text(value)
+    return value
+
+
+def _redact_keys(mapping: Any, *keys: str) -> None:
+    if isinstance(mapping, dict):
+        for key in keys:
+            if key in mapping:
+                mapping[key] = _redact(mapping[key])
+
+
+def _scrub_context(context: Any) -> None:
+    """Apply ``user_id_mode`` to the record's user id and redact the other attributes' text."""
+    if isinstance(context, dict):
+        _redact_keys(context, *(key for key in context if key != "user_id"))
+        if context.get("user_id") is not None:
+            context["user_id"] = log_user_id(context["user_id"])
+
+
+def scrub_breadcrumb(crumb: dict[str, Any], hint: Any) -> dict[str, Any]:
+    """``before_breadcrumb``: the stdout redaction, applied to the copy Sentry keeps.
+
+    The logging integration reads the raw record (``record.message`` and every extra
+    attribute), so the sanitizing formatter on the console handler does not cover it.
+    """
+    _redact_keys(crumb, "message")
+    _scrub_context(crumb.get("data"))
+    return crumb
+
+
+def scrub_event(event: dict[str, Any], hint: Any) -> dict[str, Any]:
+    """``before_send``: redact log text and exception values, apply ``user_id_mode``."""
+    _redact_keys(event, "message")
+    logentry = event.get("logentry")
+    _redact_keys(logentry, "message", "formatted")
+    if isinstance(logentry, dict):
+        params = logentry.get("params")
+        if isinstance(params, list | tuple):
+            logentry["params"] = [_redact(param) for param in params]
+        elif isinstance(params, dict):
+            logentry["params"] = {key: _redact(value) for key, value in params.items()}
+    for exception in (event.get("exception") or {}).get("values") or []:
+        _redact_keys(exception, "value")
+    _redact_keys(event.get("request"), "url", "query_string")
+    _scrub_context(event.get("extra"))
+    return event
+
+
 def init_sentry(settings: Settings = Depends(get_settings)) -> None:
     """Initialize Sentry for error tracking and performance monitoring.
 
@@ -23,6 +82,8 @@ def init_sentry(settings: Settings = Depends(get_settings)) -> None:
     unexpected error occurs, the application continues to run and a warning is
     logged instead of failing hard.
     """
+    global _redact_secrets  # noqa: PLW0603
+    _redact_secrets = settings.LOG_REDACT_SECRETS
     environment = settings.MODE.upper() if settings.MODE else ""
 
     if not settings.SENTRY_DSN:
@@ -66,6 +127,8 @@ def init_sentry(settings: Settings = Depends(get_settings)) -> None:
             max_request_body_size="never",
             include_local_variables=False,
             send_default_pii=False,
+            before_breadcrumb=scrub_breadcrumb,
+            before_send=scrub_event,
         )
         logger.debug("Sentry initialized")
     except ImportError:

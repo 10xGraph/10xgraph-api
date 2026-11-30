@@ -254,6 +254,18 @@ async def test_invalid_stored_identity_does_not_run(jobs, user):
     assert jobs.ran == []
 
 
+@pytest.mark.asyncio
+async def test_invalid_stored_identity_log_does_not_quote_its_values(jobs, caplog):
+    """L3: str(ValidationError) carries input_value=...; the log has the field and reason only."""
+    user = {"user_id": "u1", "kind": "bob@corp.com", "claims": {"email": "bob@corp.com"}}
+    with caplog.at_level(logging.WARNING, logger="tenxgraph_api.jobs"):
+        result = await _kiq(jobs.plain, {"user": user})
+    assert isinstance(result.error, PermissionError)
+    assert "stored identity is not valid: kind:" in caplog.text
+    assert "input_value" not in caplog.text
+    assert "bob@corp.com" not in caplog.text
+
+
 # ---- system identities
 
 

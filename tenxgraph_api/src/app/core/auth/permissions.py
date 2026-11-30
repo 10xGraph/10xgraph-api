@@ -38,6 +38,7 @@ from tenxgraph_api.src.app.core.auth.revocation import (
     TokenRevocationUnavailableError,
     token_revoked,
 )
+from tenxgraph_api.src.app.core.config.setup_logs import log_user_id
 from tenxgraph_api.src.app.core.exceptions.general_exception import GeneralException
 from tenxgraph_api.src.app.core.exceptions.user_exception import UserAccountError
 from tenxgraph_api.src.app.core.request_context import get_request_context, set_request_user
@@ -265,7 +266,9 @@ async def _identity(
     except TokenJtiMissingError:
         # Revocation is on: a token without a jti could never be revoked by itself.
         if not audit_enabled():
-            logger.warning("Rejected credential without a jti for user %s", identity.user_id)
+            logger.warning(
+                "Rejected credential without a jti for user %s", log_user_id(identity.user_id)
+            )
         await _auth_failed("missing_jti", identity.user_id)
         _reject_token(connection, "Invalid token, jti missing", "INVALID_TOKEN")
     except TokenRevocationUnavailableError:
@@ -273,7 +276,7 @@ async def _identity(
         _reject(connection, 503, "Token revocation check unavailable")
     if revoked:
         if not audit_enabled():
-            logger.warning("Rejected revoked credential for user %s", identity.user_id)
+            logger.warning("Rejected revoked credential for user %s", log_user_id(identity.user_id))
         await _auth_failed("revoked", identity.user_id)
         _reject_token(connection, "Token has been revoked, please login again", "REVOKED_TOKEN")
     _keep_run_credential(
@@ -399,7 +402,7 @@ async def _authorize(
     await _audit_access(identity, permission, resource, "allowed" if allowed else "denied")
     if not allowed:
         if not audit_enabled():
-            logger.warning("User %s lacks permission %s", identity.user_id, permission)
+            logger.warning("User %s lacks permission %s", log_user_id(identity.user_id), permission)
         raise HTTPException(status_code=403, detail=f"Missing required permission: {permission}")
 
 

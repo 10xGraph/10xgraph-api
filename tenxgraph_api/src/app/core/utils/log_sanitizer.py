@@ -11,6 +11,7 @@ import sys
 from typing import Any
 
 from tenxgraph.utils.log_safety import log_safe as _core_log_safe
+from tenxgraph.utils.logging import mask_secrets
 
 
 def log_safe(value: object) -> str:
@@ -83,14 +84,20 @@ _INLINE_SECRET_PATTERNS = (
         ),
         r"\1***REDACTED***",
     ),
+    # The password in a URL's userinfo: ``postgresql://app:pw@db/app``, ``redis://:pw@redis``.
+    (re.compile(r"(://[^\s/@:]*:)[^\s/@]+@"), r"\1***REDACTED***@"),
 )
 
 
 def redact_text(text: str) -> str:
-    """Redact bearer tokens and JWTs that appear anywhere inside ``text``."""
+    """Redact tokens, keys, passwords and signed-URL credentials anywhere inside ``text``.
+
+    Applies the API's own patterns, then core ``mask_secrets`` (signed-URL signatures,
+    ``password=...`` and ``"api_key": "..."`` pairs).
+    """
     for pattern, replacement in _INLINE_SECRET_PATTERNS:
         text = pattern.sub(replacement, text)
-    return text
+    return mask_secrets(text)
 
 
 def sanitize_for_logging(data: Any, max_depth: int = 10, _current_depth: int = 0) -> Any:
@@ -255,15 +262,19 @@ class SanitizingFormatter(logging.Formatter):
         handler.setFormatter(sanitizing_formatter)
     """
 
-    def __init__(self, base_formatter: logging.Formatter) -> None:
+    def __init__(self, base_formatter: logging.Formatter, redact_secrets: bool = True) -> None:
         """
         Initialize the sanitizing formatter.
 
         Args:
             base_formatter: The underlying formatter to wrap
+            redact_secrets: ``LOG_REDACT_SECRETS``. False skips the secret redaction (tokens,
+                passwords, signed URLs, DSN passwords) for local debugging; control
+                characters are still escaped.
         """
         super().__init__()
         self.base_formatter = base_formatter
+        self.redact_secrets = redact_secrets
 
     def format(self, record: logging.LogRecord) -> str:
         """
@@ -277,6 +288,13 @@ class SanitizingFormatter(logging.Formatter):
         """
         # Sanitize the message arguments. Text arguments also lose CR/LF and other control
         # characters, so a value that carries a newline cannot forge a log line.
+        if not self.redact_secrets:
+            if isinstance(record.args, tuple) and record.args:
+                record.args = tuple(
+                    log_safe(arg) if isinstance(arg, str) else arg for arg in record.args
+                )
+            return self.base_formatter.format(record)
+
         if isinstance(record.args, tuple) and record.args:
             record.args = tuple(_clean_arg(arg) for arg in record.args)
         elif isinstance(record.args, dict):

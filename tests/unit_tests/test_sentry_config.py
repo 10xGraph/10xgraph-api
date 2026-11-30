@@ -3,7 +3,11 @@
 import logging
 from unittest.mock import Mock, patch
 
-from tenxgraph_api.src.app.core.config.sentry_config import init_sentry
+from tenxgraph_api.src.app.core.config.sentry_config import (
+    init_sentry,
+    scrub_breadcrumb,
+    scrub_event,
+)
 
 
 class TestInitSentry:
@@ -100,9 +104,66 @@ def test_only_server_errors_are_reported_and_sampling_is_configurable():
     assert captured["max_request_body_size"] == "never"
     assert captured["include_local_variables"] is False
     assert captured["send_default_pii"] is False
+    assert captured["before_breadcrumb"] is scrub_breadcrumb
+    assert captured["before_send"] is scrub_event
     for integration in web:
         codes = integration["failed_request_status_codes"]
         assert 403 not in codes
         assert {500, 502, 599} <= codes
     assert captured["traces_sample_rate"] == 0.25
     assert captured["profiles_sample_rate"] == 0.0
+
+
+JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9.c2lnbmF0dXJlLXZhbHVl"
+
+
+def test_sentry_copy_of_logs_is_redacted_and_keeps_the_raw_user_id_by_default():
+    """M1: breadcrumbs and events go through the redaction; user_id_mode raw keeps the id."""
+    import sentry_sdk
+    from sentry_sdk.integrations.logging import LoggingIntegration
+    from sentry_sdk.transport import Transport
+
+    sent = []
+
+    class CaptureTransport(Transport):
+        def capture_envelope(self, envelope):
+            sent.append(envelope)
+
+    # Outside the app loggers: their RequestContextFilter would reset the extras below.
+    log = logging.getLogger("sentry_scrub_test")
+    log.setLevel(logging.INFO)
+    log.propagate = False
+    context = {"user_id": "alice@example.com", "request_id": "req-1", "transport": "http"}
+    with sentry_sdk.init(
+        dsn="https://key@example.invalid/1",
+        transport=CaptureTransport,
+        default_integrations=False,
+        integrations=[LoggingIntegration(level=logging.INFO, event_level=logging.ERROR)],
+        before_breadcrumb=scrub_breadcrumb,
+        before_send=scrub_event,
+        include_local_variables=False,  # as init_sentry sets it
+        include_source_context=False,  # this file's source lines quote the secrets
+    ):
+        sentry_sdk.get_isolation_scope().clear_breadcrumbs()  # crumbs of earlier tests
+        log.info("Thread name: %s", f"token {JWT}", extra=context)
+        try:
+            raise RuntimeError("connect redis://:S3cretPw@redis:6379/0 failed")
+        except RuntimeError:
+            log.exception(f"boom Bearer {JWT} password=hunter2hunter2", extra=context)
+        sentry_sdk.flush()
+
+    events = [item.payload.json for env in sent for item in env.items if item.type == "event"]
+    assert len(events) == 1
+    event = events[0]
+    text = repr(event)
+    for secret in (JWT, "hunter2hunter2", "S3cretPw"):
+        assert secret not in text
+    assert event["extra"]["user_id"] == "alice@example.com"
+    assert event["extra"]["request_id"] == "req-1"
+    assert event["extra"]["transport"] == "http"
+    assert "password=***REDACTED***" in event["logentry"]["formatted"]
+    assert "REDACTED" in event["exception"]["values"][0]["value"]
+    crumb = event["breadcrumbs"]["values"][0]
+    assert crumb["message"] == "Thread name: token ***JWT_TOKEN***"
+    assert crumb["data"]["user_id"] == "alice@example.com"
+    assert crumb["data"]["request_id"] == "req-1"

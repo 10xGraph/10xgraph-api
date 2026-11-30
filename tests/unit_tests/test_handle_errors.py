@@ -75,6 +75,11 @@ def cleanup_env():
     if "MODE" in os.environ:
         del os.environ["MODE"]
     os.environ.pop("ALLOWED_HOST", None)
+    os.environ.pop("ORIGINS", None)
+
+    from tenxgraph_api.src.app.core.config.settings import get_settings
+
+    get_settings.cache_clear()
 
 
 def test_http_exception_handler_returns_error_payload():

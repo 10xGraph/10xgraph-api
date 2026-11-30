@@ -4,6 +4,11 @@ import sys
 from datetime import UTC, datetime
 
 from fastapi.logger import logger as fastapi_logger
+from tenxgraph.runtime.publisher.identity import (
+    UserIdMode,
+    transform_user_id,
+    validate_user_id_mode,
+)
 
 from tenxgraph_api.src.app.core.config.settings import LOGGER_NAME
 from tenxgraph_api.src.app.core.request_context import get_request_context
@@ -15,6 +20,25 @@ from tenxgraph_api.src.app.core.utils.log_sanitizer import SanitizingFormatter, 
 # "tenxgraph" is the core framework: its records (checkpoint failures, provider retries,
 # publisher errors) used to be dropped because the library only installs a NullHandler.
 APP_LOGGER_NAMES = (LOGGER_NAME, "10xgraph-api", "tenxgraph_api", "tenxgraph")
+
+
+# ``observability.user_id_mode`` for the JSON log field, the auth warnings and Sentry, set
+# once at boot by ``set_log_user_id_mode`` (from ``_setup_observability``). The audit log and
+# the event publishers keep the real id.
+_log_user_id_mode: UserIdMode = "raw"
+
+
+def set_log_user_id_mode(mode: str) -> None:
+    """Set how logs and Sentry events show the user id; raise on an unknown mode."""
+    global _log_user_id_mode  # noqa: PLW0603
+    _log_user_id_mode = validate_user_id_mode(mode)
+
+
+def log_user_id(user_id: object) -> str | None:
+    """``user_id`` as logs show it under the configured ``user_id_mode`` (``None`` stays)."""
+    if user_id is None:
+        return None
+    return transform_user_id(user_id, _log_user_id_mode)
 
 
 class AccessLogTokenFilter(logging.Filter):
@@ -52,15 +76,20 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
-        for key in ("request_id", "transport", "user_id"):
+        for key in ("request_id", "transport"):
             if getattr(record, key, None):
                 entry[key] = getattr(record, key)
+        # The record keeps the real id (Sentry applies the mode to its own copy).
+        if getattr(record, "user_id", None):
+            entry["user_id"] = log_user_id(record.user_id)
         if record.exc_info:
             entry["exc_info"] = self.formatException(record.exc_info)
         return json.dumps(entry, default=str)
 
 
-def init_logger(level: int | str = logging.INFO, log_format: str = "text") -> None:
+def init_logger(
+    level: int | str = logging.INFO, log_format: str = "text", redact_secrets: bool = True
+) -> None:
     """
     Initializes and configures logging for the application.
 
@@ -71,6 +100,9 @@ def init_logger(level: int | str = logging.INFO, log_format: str = "text") -> No
 
     Args:
         level (int): The logging level to set for the loggers.
+        log_format (str): ``text`` or ``json``.
+        redact_secrets (bool): ``LOG_REDACT_SECRETS``; false keeps tokens and passwords in
+            the console output (local debugging only).
     """
     # GCLOUD SETUP
     # client = Client()
@@ -102,7 +134,7 @@ def init_logger(level: int | str = logging.INFO, log_format: str = "text") -> No
         )
     )
     # Wrap with sanitizing formatter to prevent sensitive data in logs
-    formatter = SanitizingFormatter(base_formatter)
+    formatter = SanitizingFormatter(base_formatter, redact_secrets=redact_secrets)
 
     # Add formatter to console handler
     console_handler.setFormatter(formatter)

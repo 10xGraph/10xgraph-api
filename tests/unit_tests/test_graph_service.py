@@ -87,10 +87,14 @@ class TestGraphServiceMethods:
     @pytest.mark.asyncio
     async def test_save_thread_name(self, service, mock_checkpointer, mock_thread_name_generator):
         # Generator configured
-        name = await service._save_thread_name({"thread_id": "1"}, 1, ["msg"])
+        naming_logger = "tenxgraph_api.src.app.routers.graph.services.naming.logger"
+        with patch(naming_logger) as log:
+            name = await service._save_thread_name({"thread_id": "1"}, 1, ["msg"])
         assert name == "custom_thread_name"
         mock_thread_name_generator.generate_name.assert_called_once_with(["msg"])
         mock_checkpointer.aput_thread.assert_called_once()
+        # M2: the name is user text (the first message by default); only the id is logged.
+        log.info.assert_called_once_with("Thread %s named", "1")
 
         # The default (random) generator saves its name the same way.
         service.thread_name_generator = RandomThreadNameGenerator()

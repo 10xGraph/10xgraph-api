@@ -216,7 +216,9 @@ async def upload_file(
             status_code=415, detail=f"file content does not match {mime.split(';', 1)[0].strip()}"
         )
 
-    logger.info("File upload: %s (%s, %d bytes)", log_safe(filename), log_safe(mime), len(data))
+    # The file name is user text: INFO logs the type and size only.
+    logger.info("File upload: %s, %d bytes", log_safe(mime), len(data))
+    logger.debug("File upload name: %s", log_safe(filename))
 
     try:
         # Record the uploader as the owner, so the file cannot later be read by a
