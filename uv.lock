@@ -29,7 +29,7 @@ images = [
 
 [[package]]
 name = "10xgraph-api"
-version = "1.1.0rc1"
+version = "1.1.0rc2"
 source = { editable = "." }
 dependencies = [
     { name = "10xgraph" },
