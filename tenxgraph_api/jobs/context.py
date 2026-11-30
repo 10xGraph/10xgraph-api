@@ -21,7 +21,9 @@ __all__ = ["TaskCancelled", "TaskContext", "cancel"]
 
 
 class TaskCancelled(Exception):  # - public name from the plan
-    """The task was cancelled before it started (the caller sees it as the error result)."""
+    """Raise it to end a task as cancelled with an error result. The worker raises it for a task
+    cancelled before it started. A task that sees ``ctx.cancelled()`` may also just return: it
+    still ends as ``cancelled``, with what it returned as its result."""
 
 
 class TaskContext:
@@ -57,5 +59,8 @@ async def cancel(task_id: str, broker: AsyncBroker | None = None) -> None:
     await state.set_cancel_flag(store, task_id)
     record = await state.read_status(store, task_id)
     if record is not None and record.status == "queued":
-        record.status = "cancelled"
-        await state.write_status(store, record)
+        # Only from ``queued``, checked on a fresh read: a worker that started the task in
+        # between keeps ``running``, a finished one keeps its final status.
+        await state.update_status(
+            store, task_id, record.task_name, "cancelled", {}, only_from="queued"
+        )
