@@ -13,7 +13,6 @@ from tenxgraph_api.src.app.core.auth.permissions import (
     run_credential,
 )
 from tenxgraph_api.src.app.core.config.graph_config import GraphConfig
-from tenxgraph_api.src.app.core.config.settings import is_production
 from tenxgraph_api.src.app.core.utils.log_sanitizer import log_safe
 from tenxgraph_api.src.app.core.validation.request_config import (
     ClientInputError,
@@ -129,10 +128,9 @@ async def _run_ag_ui(request, run_input, service, identity, config, idem, named)
     except ValueError:
         pass
 
-    if not is_production():
-        logger.info(
-            "AG-UI run %s received for thread %s", log_safe(run_input.run_id), log_safe(thread_id)
-        )
+    logger.info(
+        "AG-UI run %s received for thread %s", log_safe(run_input.run_id), log_safe(thread_id)
+    )
     encoder = EventEncoder(accept=request.headers.get("accept") or "")
     # One run at a time per thread (AG-UI always waits); taken before the response starts so a
     # busy thread is a real 409. A named thread is read again once locked.

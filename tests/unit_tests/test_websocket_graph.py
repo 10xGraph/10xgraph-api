@@ -8,8 +8,8 @@ from fastapi import WebSocketDisconnect
 from tenxgraph.core.authz import Identity
 from tenxgraph.core.state import StreamChunk, StreamEvent
 
-from tenxgraph_api.src.app.routers.graph.router import websocket_graph
 from tenxgraph_api.src.app.routers.graph.schemas.graph_schemas import WsGraphInputSchema
+from tenxgraph_api.src.app.routers.graph.ws import websocket_graph
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -345,7 +345,7 @@ class TestWebSocketFrameLimits:
     async def test_frame_at_the_limit_is_accepted(self, monkeypatch):
         import importlib
 
-        mod = importlib.import_module("tenxgraph_api.src.app.routers.graph.router")
+        mod = importlib.import_module("tenxgraph_api.src.app.routers.graph.ws")
         frame = json.dumps(_FRESH_REQUEST)
         monkeypatch.setattr(mod, "_ws_max_frame_chars", lambda: len(frame))
         ws = _make_websocket([])
@@ -374,7 +374,7 @@ class TestWebSocketFrameLimits:
 
         from tenxgraph_api.src.app.core.config.settings import get_settings
 
-        mod = importlib.import_module("tenxgraph_api.src.app.routers.graph.router")
+        mod = importlib.import_module("tenxgraph_api.src.app.routers.graph.ws_frames")
         assert mod._ws_max_frame_chars() == get_settings().MAX_REQUEST_SIZE
 
 
@@ -406,7 +406,7 @@ class TestIdleAndInvalidFrames:
         assert "expired" in ws.send_text.call_args_list[-1].args[0]
 
     async def test_a_flood_of_invalid_frames_closes_the_socket(self):
-        from tenxgraph_api.src.app.routers.graph.router import WS_MAX_INVALID_FRAMES
+        from tenxgraph_api.src.app.routers.graph.ws_frames import WS_MAX_INVALID_FRAMES
 
         ws = _make_websocket([])
         ws.receive_text = AsyncMock(side_effect=["{bad"] * (WS_MAX_INVALID_FRAMES + 5))
@@ -434,7 +434,7 @@ class TestIdleAndInvalidFrames:
         assert ws.receive_text.await_count == 1
 
     async def test_valid_frames_reset_the_invalid_count(self):
-        from tenxgraph_api.src.app.routers.graph.router import WS_MAX_INVALID_FRAMES
+        from tenxgraph_api.src.app.routers.graph.ws_frames import WS_MAX_INVALID_FRAMES
 
         frames = (
             ["{bad"] * (WS_MAX_INVALID_FRAMES - 1)

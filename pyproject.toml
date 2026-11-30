@@ -422,8 +422,8 @@ ENVIRONMENT = "pytest"
 # --no-sources and fails if a git requirement reaches the metadata.
 # Before an API release that uses something only on core main, release core first and raise
 # the core floor in [project.dependencies] (and the dev group) to that version.
-# Pinned to core main at f8f8d72 (merge of #390, fix/final-fixes).
-10xgraph = { git = "https://github.com/10xGraph/10xGraph", rev = "f8f8d72c25cf121eff3b7b5c20c64770e287cc80" }
+# Pinned to core main at d71bc0d (merge of #393, fix/pg-pool).
+10xgraph = { git = "https://github.com/10xGraph/10xGraph", rev = "d71bc0d727c4a6a1112ccaa39bbc17226fa2d65f" }
 
 [tool.uv]
 # Core main still pins injectq<0.7; 0.7.0 fixes the optional-default bug (cleanup-review
@@ -459,6 +459,8 @@ dev = [
     "opentelemetry-sdk>=1.45.1",
     "opentelemetry-instrumentation-fastapi>=0.40b0",
     "opentelemetry-exporter-otlp>=1.20.0",
+    # The sentry extra, so the Sentry scrubbing tests run in CI instead of failing.
+    "sentry-sdk>=2.10.0",
     # The production worker class (uvicorn_worker.py) and its shutdown tests import these;
     # same ranges the generated Dockerfile installs.
     "gunicorn>=23,<27",

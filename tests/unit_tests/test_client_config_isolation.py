@@ -282,7 +282,7 @@ def _ws_input(thread_id):
 
 @pytest.mark.parametrize(("raw", "expected"), [(" t1 ", "t1"), ("new", None), ("  ", None)])
 def test_ws_thread_id_is_normalized_before_the_check(raw, expected):
-    from tenxgraph_api.src.app.routers.graph.router import _ws_run_thread_id
+    from tenxgraph_api.src.app.routers.graph.ws import _ws_run_thread_id
 
     ws_input = _ws_input(raw)
     assert _ws_run_thread_id(ws_input) == expected

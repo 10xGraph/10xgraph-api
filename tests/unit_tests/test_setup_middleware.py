@@ -435,6 +435,7 @@ def test_setup_middleware_all():
     rate_limit_config.trusted_proxy_headers = True
     graph_config.rate_limit = rate_limit_config
     graph_config.metrics = MetricsConfig()
+    graph_config.observability = None  # a MagicMock user_id_mode refuses (not raw/hash/mask)
 
     container = MagicMock()
 

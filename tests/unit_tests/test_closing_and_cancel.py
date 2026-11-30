@@ -17,14 +17,11 @@ from tenxgraph_api.src.app.core.cache_store import InMemoryCacheStore
 from tenxgraph_api.src.app.core.config.graph_config import RunsConfig
 from tenxgraph_api.src.app.core.leases import LeaseManager
 from tenxgraph_api.src.app.routers.graph import run_limits, thread_lock
-from tenxgraph_api.src.app.routers.graph.router import (
-    WS_SERVICE_RESTART,
-    invoke_graph,
-    stream_graph,
-    websocket_graph,
-)
+from tenxgraph_api.src.app.routers.graph.router import invoke_graph, stream_graph
 from tenxgraph_api.src.app.routers.graph.schemas.graph_schemas import GraphInputSchema
 from tenxgraph_api.src.app.routers.graph.services.graph_service import GraphService
+from tenxgraph_api.src.app.routers.graph.ws import websocket_graph
+from tenxgraph_api.src.app.routers.graph.ws_frames import WS_SERVICE_RESTART
 
 
 ALICE = Identity(user_id="alice")

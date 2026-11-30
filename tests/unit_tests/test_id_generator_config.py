@@ -105,7 +105,7 @@ BUILTINS = {
     "short": (ShortIDGenerator, IDType.STRING),
     "int": (IntIDGenerator, IDType.INTEGER),
     "bigint": (BigIntIDGenerator, IDType.BIGINT),
-    "timestamp": (TimestampIDGenerator, IDType.INTEGER),
+    "timestamp": (TimestampIDGenerator, IDType.BIGINT),
     "snowflake": (SnowFlakeIdGenerator, IDType.BIGINT),
 }
 
@@ -222,7 +222,7 @@ def _pg(id_type) -> PgCheckpointer:
     ("name", "column", "fix"),
     [
         ("bigint", "string", 'id_type="bigint"'),
-        ("timestamp", "string", 'id_type="int"'),
+        ("timestamp", "string", 'id_type="bigint"'),
         ("uuid", "bigint", 'id_type="string"'),
         ("hex", "int", 'id_type="string"'),
         ("bigint", "int", 'id_type="bigint"'),

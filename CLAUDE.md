@@ -286,6 +286,9 @@ docs). Debug follows `MODE` (on in development, off in production); a leftover `
 production. In production: set `MODE=production`, a non-`*` `ORIGINS`, and a strong
 `JWT_SECRET_KEY`; see `SECURITY.md` for the full checklist.
 
+- `LOG_REDACT_SECRETS` (default true): false makes `SanitizingFormatter` and the Sentry hooks skip secret redaction (tokens, passwords, signed URLs, DSN passwords; control characters are still escaped), for local debugging; one boot WARNING in production. Other `redact_text` callers (access log, startup checks) always redact.
+- `observability.user_id_mode` (`raw` default | `hash` | `mask`) also applies to the JSON log `user_id` field, the `permissions.py` auth WARNING lines and Sentry `user_id` (`setup_logs.log_user_id`, set once by `_setup_observability`; an unknown value refuses to boot). The audit log and the Redis/Kafka/RabbitMQ publishers keep the real id. Message bodies and thread names show only at `LOG_LEVEL=DEBUG`.
+
 Middleware is pure ASGI. Order, outermost first: CORS, request id, security headers, trusted
 host, rate limit, request size, gzip (`setup_middleware.py`). Run and WebSocket connection caps
 are leases in the cache store (`core/leases.py`): shared with a Redis cache store, per process

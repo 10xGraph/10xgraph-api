@@ -60,10 +60,11 @@ def test_json_mode_still_masks_secrets():
     log.info("calling with api_key=%s", secret)
     out = stream.getvalue()
     assert secret not in out
-    assert _lines(stream)[0]["message"] == "calling with api_key=sk-a...6789"
+    # Core ``mask_secrets`` (in ``redact_text``) masks the whole ``api_key=`` value.
+    assert _lines(stream)[0]["message"] == "calling with api_key=***REDACTED***"
     # Text already baked into the message (f-strings) is redacted too.
     log.info(f"calling with api_key={secret}")
-    assert "***API_KEY***" in _lines(stream)[1]["message"]
+    assert _lines(stream)[1]["message"] == "calling with api_key=***REDACTED***"
 
 
 def _app():

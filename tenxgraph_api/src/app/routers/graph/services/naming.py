@@ -47,11 +47,9 @@ class ThreadNamingMixin:
             owned_thread_info(config, thread_id, thread_name=thread_name),
         )
         if res:
-            logger.info(
-                "Generated thread name: %s for thread_id: %s",
-                log_safe(thread_name),
-                log_safe(thread_id),
-            )
+            # The name is user text (the first message by default): only LOG_LEVEL=DEBUG shows it.
+            logger.info("Thread %s named", log_safe(thread_id))
+            logger.debug("Thread %s name: %s", log_safe(thread_id), log_safe(thread_name))
 
         return thread_name
 

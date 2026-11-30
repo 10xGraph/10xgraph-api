@@ -44,7 +44,6 @@ from tenxgraph_api.src.app.core.request_context import get_request_context
 from tenxgraph_api.src.app.core.threads import require_thread
 
 
-ROUTER = "tenxgraph_api.src.app.routers.graph.router"
 WS_FRAMES = "tenxgraph_api.src.app.routers.graph.ws_frames"
 WS_POLICY_VIOLATION = 1008
 CLAIMS: dict[str, dict[str, Any]] = {

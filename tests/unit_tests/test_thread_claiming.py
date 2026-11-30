@@ -16,7 +16,7 @@ from tenxgraph_api.src.app.routers.graph.services import run_checks
 from tenxgraph_api.src.app.routers.graph.services.graph_service import GraphService
 
 
-graph_router = importlib.import_module("tenxgraph_api.src.app.routers.graph.router")
+ws_frames = importlib.import_module("tenxgraph_api.src.app.routers.graph.ws_frames")
 
 
 def _service(owners: dict[str, str]) -> GraphService:
@@ -68,11 +68,11 @@ async def test_checkpointer_without_owner_lookup_keeps_working(generated_ids):
 @pytest.mark.parametrize("raw", ["new", " new ", "", None])
 def test_new_placeholder_starts_a_fresh_thread(raw):
     frame = {"thread_id": raw, "voice": "Puck"}
-    assert graph_router._resolve_ws_thread(frame) is None
+    assert ws_frames._resolve_ws_thread(frame) is None
     assert frame == {"voice": "Puck"}
 
 
 def test_real_thread_id_is_normalised():
     frame = {"thread_id": "  t1 "}
-    assert graph_router._resolve_ws_thread(frame) == "t1"
+    assert ws_frames._resolve_ws_thread(frame) == "t1"
     assert frame == {"thread_id": "t1"}

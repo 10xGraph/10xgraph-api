@@ -19,7 +19,9 @@ async def me(request: Request, identity: Identity | None = Depends(RequireIdenti
     """
     if identity is None:
         return success_response({"auth": "off"}, request)
+
     permissions = ["*"] if identity.permissions is None else sorted(identity.permissions)
+
     return success_response(
         {
             "user_id": identity.user_id,

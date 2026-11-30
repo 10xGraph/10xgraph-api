@@ -108,7 +108,7 @@ async def test_ws_unknown_name_is_error_chunk_before_run():
     import json
     from unittest.mock import AsyncMock, MagicMock
 
-    from tenxgraph_api.src.app.routers.graph.router import _ws_media_urls_allowed
+    from tenxgraph_api.src.app.routers.graph.ws import _ws_media_urls_allowed
 
     svc = make_service(MODELS)
     svc.check_media_urls = MagicMock()

@@ -73,3 +73,50 @@ def test_validation_errors_do_not_log_the_body(captured):
     logged = captured.getvalue()
     assert "body.items.0" in logged
     assert "secret-value-123" not in logged
+
+
+# M4: the API redaction also covers core mask_secrets' formats and DSN passwords.
+LEAKS = [
+    (
+        "https://b.s3.amazonaws.com/k?X-Amz-Credential=AK&X-Amz-Signature=abcdef0123456789",
+        "abcdef0123456789",
+    ),
+    ("https://storage.googleapis.com/b/o?X-Goog-Signature=goog0123456789", "goog0123456789"),
+    ("https://acct.blob.core.windows.net/c/b?sv=2020-08-04&sig=azSig0123%3D", "azSig0123"),
+    ("connect failed password=hunter2hunter2", "hunter2hunter2"),
+    ('payload {"api_key": "abcd1234efgh"}', "abcd1234efgh"),
+    ("postgresql://app:S3cretPw@db/app", "S3cretPw"),
+    ("redis://:S3cretPw@redis:6379/0", "S3cretPw"),
+]
+
+
+@pytest.mark.parametrize(("text", "secret"), LEAKS)
+def test_formatter_redacts_signed_urls_passwords_and_dsns(text, secret):
+    formatter = SanitizingFormatter(logging.Formatter("%(message)s"))
+    as_arg = logging.LogRecord("x", logging.INFO, __file__, 1, "failed: %s", (text,), None)
+    as_text = logging.LogRecord("x", logging.INFO, __file__, 1, f"failed: {text}", None, None)
+    for record in (as_arg, as_text):
+        line = formatter.format(record)
+        assert secret not in line
+        assert "REDACTED" in line
+
+
+def test_dsn_keeps_user_and_host():
+    assert (
+        redact_text("postgresql://app:S3cretPw@db/app") == "postgresql://app:***REDACTED***@db/app"
+    )
+    assert redact_text("http://host:8080/path@x") == "http://host:8080/path@x"
+
+
+def test_formatter_redacts_traceback_text():
+    formatter = SanitizingFormatter(logging.Formatter("%(message)s"))
+    try:
+        raise RuntimeError(f"connect redis://:S3cretPw@redis:6379/0 with Bearer {JWT}")
+    except RuntimeError:
+        import sys
+
+        record = logging.LogRecord("x", logging.ERROR, __file__, 1, "boom", None, sys.exc_info())
+    line = formatter.format(record)
+    assert "Traceback" in line
+    assert "S3cretPw" not in line
+    assert JWT not in line

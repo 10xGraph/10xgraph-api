@@ -18,7 +18,6 @@ from tenxgraph_api.src.app.core.auth.permissions import (
     run_credential,
     ws_bearer_subprotocol,
 )
-from tenxgraph_api.src.app.core.config.settings import is_production
 from tenxgraph_api.src.app.core.utils.log_sanitizer import log_safe
 from tenxgraph_api.src.app.core.validation.request_config import (
     ClientInputError,
@@ -312,12 +311,11 @@ async def websocket_graph(  # noqa: PLR0912, PLR0915
                 continue
 
             thread_id = _ws_run_thread_id(ws_input)
-            if not is_production():
-                logger.info(
-                    "WebSocket graph run: invoke_type=%s, thread_id=%s",
-                    ws_input.invoke_type,
-                    log_safe(thread_id),
-                )
+            logger.info(
+                "WebSocket graph run: invoke_type=%s, thread_id=%s",
+                ws_input.invoke_type,
+                log_safe(thread_id),
+            )
 
             # A thread the caller may not use or cannot run on: an error chunk, the socket
             # stays open. The handshake authorized with no thread; this run names one.

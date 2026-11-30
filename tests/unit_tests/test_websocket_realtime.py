@@ -15,7 +15,7 @@ from fastapi import WebSocketDisconnect
 from tenxgraph.core.authz import Identity
 
 from tenxgraph_api.src.app.core.config.graph_config import RunsConfig
-from tenxgraph_api.src.app.routers.graph.router import realtime_graph_ws
+from tenxgraph_api.src.app.routers.graph.live import realtime_graph_ws
 
 
 def _router_module():
@@ -111,7 +111,7 @@ class TestRealtimeWebSocket:
 
     @pytest.mark.asyncio
     async def test_oversized_binary_frame_dropped(self):
-        from tenxgraph_api.src.app.routers.graph.router import REALTIME_MAX_FRAME_BYTES
+        from tenxgraph_api.src.app.routers.graph.ws_frames import REALTIME_MAX_FRAME_BYTES
 
         big = b"\x00" * (REALTIME_MAX_FRAME_BYTES + 1)
         ws = _make_websocket(
@@ -503,7 +503,7 @@ class TestRealtimeFrameLimits:
 
     @pytest.mark.asyncio
     async def test_oversized_init_frame_closes_with_1009(self):
-        from tenxgraph_api.src.app.routers.graph.router import REALTIME_MAX_FRAME_BYTES
+        from tenxgraph_api.src.app.routers.graph.ws_frames import REALTIME_MAX_FRAME_BYTES
 
         ws = _make_websocket([WebSocketDisconnect()], init={})
         ws.receive_text = AsyncMock(return_value="x" * (REALTIME_MAX_FRAME_BYTES + 1))
@@ -515,10 +515,8 @@ class TestRealtimeFrameLimits:
         assert "init" not in service._captured
 
     def test_control_frames_dispatch_and_oversized_ones_are_dropped(self):
-        from tenxgraph_api.src.app.routers.graph.router import (
-            REALTIME_MAX_FRAME_BYTES,
-            _dispatch_realtime_control,
-        )
+        from tenxgraph_api.src.app.routers.graph.live import _dispatch_realtime_control
+        from tenxgraph_api.src.app.routers.graph.ws_frames import REALTIME_MAX_FRAME_BYTES
 
         queue = MagicMock()
         big = json.dumps({"type": "text", "text": "x" * REALTIME_MAX_FRAME_BYTES})
@@ -640,7 +638,7 @@ class TestRealtimeSessionLimits:
         assert realtime_connection_guard in calls
 
     def test_byte_budget_drops_frames_over_it(self):
-        from tenxgraph_api.src.app.routers.graph.router import _ByteBoundedLiveInputQueue
+        from tenxgraph_api.src.app.routers.graph.live import _ByteBoundedLiveInputQueue
 
         q = _ByteBoundedLiveInputQueue(maxsize=1000, max_bytes=100)
         q.send_audio(b"a" * 60)
@@ -652,7 +650,7 @@ class TestRealtimeSessionLimits:
 
     @pytest.mark.asyncio
     async def test_consumed_bytes_free_the_budget(self):
-        from tenxgraph_api.src.app.routers.graph.router import _ByteBoundedLiveInputQueue
+        from tenxgraph_api.src.app.routers.graph.live import _ByteBoundedLiveInputQueue
 
         q = _ByteBoundedLiveInputQueue(maxsize=1000, max_bytes=100)
         q.send_audio(b"a" * 100)
@@ -705,7 +703,7 @@ class TestConcurrentLiveSessions:
         queues = {}
 
         async def session(name):
-            from tenxgraph_api.src.app.routers.graph.router import _ByteBoundedLiveInputQueue
+            from tenxgraph_api.src.app.routers.graph.live import _ByteBoundedLiveInputQueue
 
             queues[name] = _ByteBoundedLiveInputQueue()
             return [

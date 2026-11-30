@@ -1,7 +1,6 @@
 """Shared pieces of the two WebSocket endpoints (``/v1/graph/ws`` and ``/v1/graph/live``).
 
-Constants, frame reading and sending, and error text. ``router.py`` re-exports every name here,
-so ``from ...graph.router import X`` keeps working.
+Constants, frame reading and sending, and error text.
 """
 
 import asyncio

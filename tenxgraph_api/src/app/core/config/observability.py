@@ -10,6 +10,7 @@ from .backends_publisher import BackendsPublisher, enabled_backends
 from .graph_config import GraphConfig
 from .metrics import resolve_use_metrics_endpoint
 from .settings import logger
+from .setup_logs import set_log_user_id_mode
 from .tracing_backends import configure_tracing_backends
 
 
@@ -94,6 +95,8 @@ def _setup_observability(container: InjectQ | None, graph_config: GraphConfig | 
     Secrets stay in the environment (``LOGFIRE_TOKEN``, ``LANGSMITH_API_KEY``, ``PHOENIX_API_KEY``);
     only non-secret settings live in ``10xgraph.json``.
     """
+    # Logs and Sentry follow the same user_id_mode as the traces (raw without the block).
+    set_log_user_id_mode(_user_id_mode(graph_config))
     if container is None or graph_config is None:
         return
 

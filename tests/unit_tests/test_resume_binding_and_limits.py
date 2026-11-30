@@ -35,13 +35,13 @@ from tenxgraph_api.src.app.routers.ag_ui.converter import parse_run_input
 from tenxgraph_api.src.app.routers.checkpointer.schemas.checkpointer_schemas import (
     StateSchema,
 )
-from tenxgraph_api.src.app.routers.graph.router import websocket_graph
 from tenxgraph_api.src.app.routers.graph.schemas.graph_schemas import (
     GraphInputSchema,
     WsGraphInputSchema,
 )
 from tenxgraph_api.src.app.routers.graph.services import run_checks, streaming
 from tenxgraph_api.src.app.routers.graph.services.graph_service import GraphService
+from tenxgraph_api.src.app.routers.graph.ws import websocket_graph
 
 
 def _msg(text: str = "hi") -> dict[str, Any]:

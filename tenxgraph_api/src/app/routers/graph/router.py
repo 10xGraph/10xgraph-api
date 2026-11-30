@@ -1,58 +1,27 @@
-# Names the socket modules (ws.py, live.py, ws_frames.py) use are imported here too, so every
-# name this module offered before the split stays importable from it.
-import asyncio  # noqa: F401
-import contextlib  # noqa: F401
-import json  # noqa: F401
-import time  # noqa: F401
-from collections import deque  # noqa: F401
 from typing import Any
 
-from fastapi import (  # noqa: F401
+from fastapi import (
     APIRouter,
     Depends,
-    HTTPException,
     Request,
-    WebSocket,
-    WebSocketDisconnect,
 )
 from fastapi.logger import logger
 from fastapi.responses import StreamingResponse
-from injectq import InjectQ  # noqa: F401
 from injectq.integrations.fastapi import InjectFastAPI
-from pydantic import ValidationError  # noqa: F401
 from tenxgraph.core.authz import Identity
-from tenxgraph.core.exceptions import ModelNotFoundError, ThreadNotFoundError  # noqa: F401
-from tenxgraph.core.realtime.base import ErrorEvent  # noqa: F401
-from tenxgraph.core.realtime.queue import LiveInputQueue  # noqa: F401
-from tenxgraph.core.state import StreamChunk, StreamEvent  # noqa: F401
+from tenxgraph.core.state import StreamChunk
 
 from tenxgraph_api.src.app.core.audit import audit_event
 from tenxgraph_api.src.app.core.auth.permissions import (
     RequirePermission,
-    authorize_resource,  # noqa: F401
     run_credential,
-    ws_bearer_subprotocol,  # noqa: F401
-)
-from tenxgraph_api.src.app.core.config.settings import is_production
-from tenxgraph_api.src.app.core.exceptions.client_errors import (  # noqa: F401
-    _sanitize_error_message,
-    client_error,
 )
 from tenxgraph_api.src.app.core.leases import Lease
 from tenxgraph_api.src.app.core.threads import require_thread
 from tenxgraph_api.src.app.core.utils.log_sanitizer import (
     log_safe,
-    summarize_validation_error,  # noqa: F401
-)
-from tenxgraph_api.src.app.core.validation.request_config import (  # noqa: F401
-    ClientInputError,
-    normalize_thread_id,
-    resource_id_error,
 )
 from tenxgraph_api.src.app.routers.graph import idempotency
-from tenxgraph_api.src.app.routers.graph.realtime_guard import (
-    realtime_connection_guard,  # noqa: F401
-)
 from tenxgraph_api.src.app.routers.graph.run_guard import acquire_run_guard
 from tenxgraph_api.src.app.routers.graph.run_limits import release_when_done
 from tenxgraph_api.src.app.routers.graph.schemas.graph_schemas import (
@@ -63,55 +32,13 @@ from tenxgraph_api.src.app.routers.graph.schemas.graph_schemas import (
     GraphStopSchema,
     GraphToolsSchema,
     ObservabilitySchema,
-    WsGraphInputSchema,  # noqa: F401
 )
 from tenxgraph_api.src.app.routers.graph.services.graph_service import (
-    SERVICE_UNAVAILABLE_CODE,  # noqa: F401
     GraphService,
-    RunChecks,  # noqa: F401
 )
 from tenxgraph_api.src.app.routers.graph.thread_lock import (
-    THREAD_BUSY_DETAIL,  # noqa: F401
     requested_thread_id,
     thread_write_guard,
-)
-from tenxgraph_api.src.app.routers.graph.ws_frames import (  # noqa: F401
-    _WS_SKIP,
-    REALTIME_DRAIN_TIMEOUT,
-    REALTIME_INPUT_QUEUE_MAX_BYTES,
-    REALTIME_INPUT_QUEUE_MAXSIZE,
-    REALTIME_MAX_FRAME_BYTES,
-    REALTIME_RECHECK_INTERVAL,
-    WS_MAX_INVALID_FRAMES,
-    WS_MESSAGE_TOO_BIG,
-    WS_NEW_THREAD,
-    WS_READ_AHEAD_FRAMES,
-    WS_SEND_TIMEOUT_SECONDS,
-    WS_SERVICE_RESTART,
-    WS_TRY_AGAIN_LATER,
-    WsFrameTooLarge,
-    WsSendTimeout,
-    _cancel_tasks,
-    _client_error,
-    _close_expired,
-    _close_too_big,
-    _error_summary,
-    _guard_refusal,
-    _parse_json_frame,
-    _receive_json_frame,
-    _resolve_ws_thread,
-    _seconds_until_expiry,
-    _send_thread_not_found,
-    _send_ws_error,
-    _SessionExpired,
-    _thread_not_found,
-    _ws_credential_error,
-    _ws_max_frame_chars,
-    _ws_run_gate,
-    _ws_send,
-    _ws_send_bytes,
-    _ws_token_revoked,
-    _WsFrames,
 )
 from tenxgraph_api.src.app.utils import success_response
 from tenxgraph_api.src.app.utils.swagger_helper import generate_swagger_responses
@@ -288,9 +215,9 @@ async def stream_graph(
 
 @router.get(
     "/v1/graph",
-    summary="Invoke graph execution",
+    summary="Get graph details",
     responses=generate_swagger_responses(GraphSchema),
-    description="Execute the graph with the provided input and return the final result",
+    description="Return the structure of the graph: its nodes, edges and graph info.",
     openapi_extra={},
 )
 async def graph_details(
@@ -298,14 +225,12 @@ async def graph_details(
     service: GraphService = InjectFastAPI(GraphService),
     identity: Identity | None = Depends(RequirePermission("graph", "read")),
 ):
-    """
-    Invoke the graph with the provided input and return the final result.
-    """
+    """Return the graph's nodes, edges and info."""
     logger.info("Graph getting details")
 
     result: GraphSchema = await service.graph_details()
 
-    logger.info("Graph invoke completed successfully")
+    logger.info("Graph details returned successfully")
 
     return success_response(
         result,
@@ -359,8 +284,7 @@ async def observability(
     identity: Identity | None = Depends(RequirePermission("graph", "read")),
 ):
     """Return the reconstructed observability trace for a thread."""
-    if not is_production():
-        logger.info("Observability requested for thread %s", log_safe(thread_id))
+    logger.info("Observability requested for thread %s", log_safe(thread_id))
 
     result: ObservabilitySchema = await service.get_observability(thread_id, identity, run_id)
 
@@ -372,9 +296,9 @@ async def observability(
 
 @router.get(
     "/v1/graph:StateSchema",
-    summary="Invoke graph execution",
+    summary="Get graph state schema",
     responses=generate_swagger_responses(GraphSchema),
-    description="Execute the graph with the provided input and return the final result",
+    description="Return the JSON schema of the graph's state.",
     openapi_extra={},
 )
 async def state_schema(
@@ -382,14 +306,12 @@ async def state_schema(
     service: GraphService = InjectFastAPI(GraphService),
     identity: Identity | None = Depends(RequirePermission("graph", "read")),
 ):
-    """
-    Invoke the graph with the provided input and return the final result.
-    """
+    """Return the JSON schema of the graph state."""
     logger.info("Graph getting details")
 
     result: dict = await service.get_state_schema()
 
-    logger.info("Graph invoke completed successfully")
+    logger.info("Graph state schema returned successfully")
 
     return success_response(
         result,
@@ -423,8 +345,7 @@ async def stop_graph(
     Returns:
         Status information about the stop operation
     """
-    if not is_production():
-        logger.info("Graph stop request received for thread: %s", log_safe(stop_request.thread_id))
+    logger.info("Graph stop request received for thread: %s", log_safe(stop_request.thread_id))
 
     await require_thread(service.checkpointer, identity, stop_request.thread_id)
     result = await service.stop_graph(stop_request.thread_id, identity, stop_request.config)
@@ -436,8 +357,7 @@ async def stop_graph(
         identity=identity,
     )
 
-    if not is_production():
-        logger.info("Graph stop completed for thread %s", log_safe(stop_request.thread_id))
+    logger.info("Graph stop completed for thread %s", log_safe(stop_request.thread_id))
 
     return success_response(
         result,
@@ -486,8 +406,7 @@ async def fix_graph(
         HTTPException: If the fix operation fails or if no state is found
             for the given thread_id
     """
-    if not is_production():
-        logger.info("Graph fix request received for thread: %s", log_safe(fix_request.thread_id))
+    logger.info("Graph fix request received for thread: %s", log_safe(fix_request.thread_id))
 
     # Fix writes state, so it stays in the caller's own threads whatever their reach.
     await require_thread(service.checkpointer, identity, fix_request.thread_id, run=True)
@@ -505,8 +424,7 @@ async def fix_graph(
         identity=identity,
     )
 
-    if not is_production():
-        logger.info("Graph fix completed for thread %s", log_safe(fix_request.thread_id))
+    logger.info("Graph fix completed for thread %s", log_safe(fix_request.thread_id))
 
     return success_response(
         result,
@@ -514,24 +432,7 @@ async def fix_graph(
     )
 
 
-# The socket endpoints register on ``router`` after the HTTP routes (the route order is part of
-# the OpenAPI document), so ``ws`` comes before ``live``. They import ``router`` from this
-# module, so they are imported last. The names tests and callers import from here stay
-# importable.
-from tenxgraph_api.src.app.routers.graph.ws import (  # noqa: E402, F401, I001
-    _is_service_unavailable_chunk,
-    _next_frame,
-    _next_ws_input,
-    _ServiceClosing,
-    _ws_media_urls_allowed,
-    _ws_run,
-    _ws_run_thread_id,
-    websocket_graph,
-)
-from tenxgraph_api.src.app.routers.graph.live import (  # noqa: E402, F401
-    _ByteBoundedLiveInputQueue,
-    _close_live,
-    _dispatch_realtime_control,
-    _realtime_event_json,
-    realtime_graph_ws,
-)
+# Imported last: they register their socket routes on ``router`` after the HTTP routes, and the
+# route order (ws, then live) is part of the OpenAPI document.
+from tenxgraph_api.src.app.routers.graph import ws  # noqa: E402, F401, I001
+from tenxgraph_api.src.app.routers.graph import live  # noqa: E402, F401

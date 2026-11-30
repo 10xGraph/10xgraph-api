@@ -193,7 +193,7 @@ setup_middleware(app, graph_config=graph_config, container=container)
 # attach_injector(app, injector=injector)
 setup_fastapi(container=container, app=app)
 
-init_logger(settings.LOG_LEVEL, settings.LOG_FORMAT)
+init_logger(settings.LOG_LEVEL, settings.LOG_FORMAT, settings.LOG_REDACT_SECRETS)
 
 # init error handler
 init_errors_handler(app)

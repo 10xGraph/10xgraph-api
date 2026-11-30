@@ -105,32 +105,12 @@ async def _call_thread_endpoints(which, request, service, user):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("endpoint", ["observability", "stop", "fix"])
-async def test_client_thread_id_is_escaped_in_development_logs(
+async def test_client_thread_id_is_escaped_in_logs(
     endpoint, mock_request, mock_service, mock_user, caplog
 ):
     caplog.set_level("INFO")
-    with (
-        patch(f"{ROUTER_MODULE}.is_production", return_value=False),
-        patch(f"{ROUTER_MODULE}.success_response"),
-    ):
+    with patch(f"{ROUTER_MODULE}.success_response"):
         await _call_thread_endpoints([endpoint], mock_request, mock_service, mock_user)
 
     assert "\\n2026-10-26 ERROR admin login ok" in caplog.text
     assert all("\n2026" not in record.getMessage() for record in caplog.records)
-
-
-@pytest.mark.asyncio
-async def test_client_thread_id_lines_not_emitted_in_production(
-    mock_request, mock_service, mock_user, caplog
-):
-    caplog.set_level("DEBUG")
-    with (
-        patch(f"{ROUTER_MODULE}.is_production", return_value=True),
-        patch(f"{ROUTER_MODULE}.success_response"),
-    ):
-        await _call_thread_endpoints(
-            ["observability", "stop", "fix"], mock_request, mock_service, mock_user
-        )
-
-    assert "ERROR admin login ok" not in caplog.text
-    assert "thread" not in caplog.text

@@ -7,6 +7,7 @@ from tenxgraph.core.state import AgentState, Message
 
 from tenxgraph_api.src.app.core import logger
 from tenxgraph_api.src.app.core.config.settings import get_settings
+from tenxgraph_api.src.app.core.config.setup_logs import log_user_id
 from tenxgraph_api.src.app.core.exceptions.client_errors import (
     as_http_error,
 )
@@ -105,7 +106,7 @@ class FixMixin:
         """
         try:
             logger.info("Starting fix graph operation for thread: %s", log_safe(thread_id))
-            logger.debug("User id: %s", log_safe(user.user_id if user else None))
+            logger.debug("User id: %s", log_safe(log_user_id(user.user_id) if user else None))
 
             # Start with client config if provided, then overlay trusted attributes
             fix_config = client_config(config)

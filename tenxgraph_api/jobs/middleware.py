@@ -21,6 +21,7 @@ import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal
 
+from pydantic import ValidationError
 from taskiq import AsyncBroker, TaskiqMessage, TaskiqMiddleware, TaskiqResult
 from taskiq.exceptions import NoResultError
 from tenxgraph.core.authz import Identity
@@ -211,6 +212,7 @@ async def _run_identity(container: InjectQ, task: Any, config: dict[str, Any]) -
         SYSTEM_USER_PREFIX,
         identity_is_reserved,
     )
+    from tenxgraph_api.src.app.core.utils.log_sanitizer import summarize_validation_error
 
     user = config.get("user")
     label = task.labels.get(IDENTITY_LABEL)
@@ -242,7 +244,9 @@ async def _run_identity(container: InjectQ, task: Any, config: dict[str, Any]) -
                 if identity_is_reserved(identity):
                     raise PermissionError(_REFUSED)
     except (ValueError, InvalidClaimsError) as exc:  # ValidationError is a ValueError
-        logger.warning("Task %s: stored identity is not valid: %s", task.task_name, exc)
+        # str(ValidationError) quotes the input: the stored identity and its raw claims.
+        reason = summarize_validation_error(exc) if isinstance(exc, ValidationError) else exc
+        logger.warning("Task %s: stored identity is not valid: %s", task.task_name, reason)
         await _audit_trigger(task, config, "denied", reason="invalid_identity")
         raise PermissionError(_REFUSED) from None
     except PermissionError:

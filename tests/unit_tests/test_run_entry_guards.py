@@ -18,12 +18,10 @@ from tenxgraph_api.src.app.core.cache_store import InMemoryCacheStore
 from tenxgraph_api.src.app.core.config.graph_config import RunsConfig
 from tenxgraph_api.src.app.core.leases import LeaseManager
 from tenxgraph_api.src.app.routers.graph import run_limits, thread_lock
-from tenxgraph_api.src.app.routers.graph.router import (
-    realtime_graph_ws,
-    stream_graph,
-    websocket_graph,
-)
+from tenxgraph_api.src.app.routers.graph.live import realtime_graph_ws
+from tenxgraph_api.src.app.routers.graph.router import stream_graph
 from tenxgraph_api.src.app.routers.graph.schemas.graph_schemas import GraphInputSchema
+from tenxgraph_api.src.app.routers.graph.ws import websocket_graph
 
 
 ALICE = Identity(user_id="alice")
@@ -31,10 +29,6 @@ MSG = [{"role": "user", "content": [{"type": "text", "text": "hi"}]}]
 FRAME = {"invoke_type": "fresh", "messages": MSG, "config": {"thread_id": "t1"}}
 THREAD_KEY = "runs:thread:t1"
 SLOT_KEY = "runs:user:alice"
-
-
-def _router():
-    return sys.modules["tenxgraph_api.src.app.routers.graph.router"]
 
 
 @pytest.fixture(autouse=True)
