@@ -106,9 +106,14 @@ async def _call_thread_endpoints(which, request, service, user):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("endpoint", ["observability", "stop", "fix"])
 async def test_client_thread_id_is_escaped_in_logs(
-    endpoint, mock_request, mock_service, mock_user, caplog
+    endpoint, mock_request, mock_service, mock_user, caplog, monkeypatch
 ):
-    caplog.set_level("INFO")
+    from fastapi.logger import logger as router_logger
+
+    # Another test may have cut the app logger off from the root handler (init_logger).
+    monkeypatch.setattr(router_logger, "propagate", True)
+    caplog.set_level("DEBUG", logger=router_logger.name)
+    caplog.set_level("DEBUG")
     with patch(f"{ROUTER_MODULE}.success_response"):
         await _call_thread_endpoints([endpoint], mock_request, mock_service, mock_user)
 

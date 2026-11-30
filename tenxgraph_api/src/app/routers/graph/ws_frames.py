@@ -241,7 +241,7 @@ async def _close_expired(websocket: WebSocket) -> None:
 
 
 async def _close_too_big(websocket: WebSocket, exc: WsFrameTooLarge) -> None:
-    logger.warning("WebSocket frame refused: %s", exc)
+    logger.info("WebSocket frame refused; closing with 1009: %s", exc)
     with contextlib.suppress(Exception):
         await _send_ws_error(websocket, str(exc))
     with contextlib.suppress(Exception):

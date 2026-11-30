@@ -1,6 +1,6 @@
 """An input validator rejection is the client's mistake: 422 on invoke, an error chunk with
 code VALIDATION_ERROR on stream (and so on the WebSocket, which shares the stream), logged at
-WARNING."""
+INFO."""
 
 # ruff: noqa: S101
 
@@ -60,7 +60,7 @@ def test_invoke_answers_422_not_500(caplog):
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
 
 
-def test_stream_sends_a_validation_error_chunk_and_logs_a_warning(caplog):
+def test_stream_sends_a_validation_error_chunk_and_logs_one_info_line(caplog):
     service = _rejecting_service()
     app = FastAPI()
     init_errors_handler(app)
@@ -72,10 +72,13 @@ def test_stream_sends_a_validation_error_chunk_and_logs_a_warning(caplog):
         chunks.extend([c async for c in service.stream_chunks(_graph_input(), ALICE)])
         return {"ok": True}
 
-    with caplog.at_level(logging.WARNING), TestClient(app, raise_server_exceptions=False) as c:
+    with caplog.at_level(logging.INFO), TestClient(app, raise_server_exceptions=False) as c:
         assert c.post("/stream").status_code == 200
 
     assert chunks[-1].event == StreamEvent.ERROR
     assert chunks[-1].data["code"] == "VALIDATION_ERROR"
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
-    assert [r for r in caplog.records if r.levelno == logging.WARNING]
+    # The client's input was refused and the server is fine: INFO, not WARNING or ERROR.
+    rejected = [r for r in caplog.records if "rejected by an input validator" in r.getMessage()]
+    assert rejected
+    assert all(r.levelno == logging.INFO for r in rejected)

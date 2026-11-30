@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -70,6 +71,8 @@ async def stream_ag_ui(
     """
     initial_state = _client_state(run_input.state)
     mapper = AgUiEventMapper(run_input.thread_id, run_input.run_id, initial_state=initial_state)
+    started = time.monotonic()
+    status = "completed"
     for event in mapper.start():
         yield encoder.encode(event)
 
@@ -81,18 +84,27 @@ async def stream_ag_ui(
     except ValueError as exc:
         # A resume that does not fit the open interrupt, or other input the run refused.
         # The message follows the HTTP rule: kept when written for the client, else generic.
-        logger.warning("AG-UI run rejected: %s", log_safe(exc))
+        status = "rejected"
+        logger.info("AG-UI run rejected: %s", log_safe(exc))
         for event in mapper.fail(client_error(exc).message, "INVALID_INPUT"):
             yield encoder.encode(event)
     except Exception as exc:
         # The response has already started, so the failure has to travel in the stream. The
         # message is the HTTP routes' text for the same error (generic in production).
+        status = "failed"
         logger.error("AG-UI run failed: %s", log_safe(exc))
         for event in mapper.fail(client_error(exc, "AG-UI run failed").message, "AG_UI_ERROR"):
             yield encoder.encode(event)
 
     for event in mapper.finish():
         yield encoder.encode(event)
+    logger.debug(
+        "AG-UI run ended: thread=%s run=%s status=%s duration_ms=%d",
+        log_safe(run_input.thread_id),
+        log_safe(run_input.run_id),
+        status,
+        (time.monotonic() - started) * 1000,
+    )
 
 
 async def _run_events(

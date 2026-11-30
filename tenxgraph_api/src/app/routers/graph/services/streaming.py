@@ -148,12 +148,14 @@ class StreamingMixin:
             thread_id, run_id = run.thread_id, run.run_id
             messages_str = []
             run_status = "done"
+            chunk_count = 0
 
             # Stream the graph execution
             saw_pause = False
             async for raw_chunk in self._astream_bounded(
                 input_data, config, graph_input.response_granularity
             ):
+                chunk_count += 1
                 chunk = client_chunk(sanitize_error_chunk(raw_chunk), is_production())
                 mt = chunk.metadata or {}
                 mt.update(meta)
@@ -187,7 +189,14 @@ class StreamingMixin:
                     yield pause
 
             await run.tools.after_run(self.checkpointer, config)
-            logger.info("Graph streaming completed successfully")
+            logger.debug(
+                "Stream run ended: thread=%s run=%s status=%s chunks=%d duration_ms=%d",
+                thread_id,
+                run_id,
+                run_status,
+                chunk_count,
+                (datetime.now().timestamp() - run.started) * 1000,
+            )
 
             if self.telemetry:
                 self.telemetry.finish_run(thread_id, run_id, datetime.now().timestamp(), run_status)
@@ -208,10 +217,10 @@ class StreamingMixin:
             # already started.")  Instead, we yield a structured error chunk so
             # the client can detect and display the failure.
             if isinstance(e, InputValidationError):
-                logger.warning("Graph stream rejected by an input validator: %s", log_safe(e))
+                logger.info("Graph stream rejected by an input validator: %s", log_safe(e))
                 await audit_event("input", "denied", reason="validation")
             else:
-                logger.error(f"Graph streaming failed: {e}")
+                logger.error("Graph streaming failed: %s", log_safe(e))
             try:
                 if self.telemetry and run.thread_id and run.run_id:
                     self.telemetry.finish_run(

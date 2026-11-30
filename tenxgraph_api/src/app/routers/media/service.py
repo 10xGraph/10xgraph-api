@@ -19,6 +19,7 @@ from tenxgraph.storage.media.security import check_image_pixels, validate_magic_
 from tenxgraph.storage.media.storage.base import BaseMediaStore
 
 from tenxgraph_api.src.app.core.config.media_settings import MediaSettings
+from tenxgraph_api.src.app.core.config.setup_logs import log_user_id
 from tenxgraph_api.src.app.core.utils.container import lookup
 from tenxgraph_api.src.app.core.utils.log_sanitizer import log_safe
 from tenxgraph_api.src.app.core.validation.request_config import ClientInputError
@@ -205,9 +206,9 @@ class MediaService(_LinksMixin, _CachingMixin):
             allowed = self._owned_by(metadata, user_id, tenant)
         if not allowed:
             # Deliberately not "you don't own this" -- do not confirm the id exists.
-            logger.warning(
+            logger.info(
                 "User %s attempted to access file %s owned by another user",
-                log_safe(user_id),
+                log_user_id(user_id),
                 log_safe(file_id),
             )
             raise PermissionError(f"File not accessible: {file_id}")
@@ -282,7 +283,8 @@ class MediaService(_LinksMixin, _CachingMixin):
                     result["extracted_text"] = text
                     await self._cache_extraction(storage_key, text)
             except Exception as exc:
-                logger.warning("Extraction failed for %s: %s", filename, exc)
+                logger.warning("Text extraction failed; storing the file without it: %s", exc)
+                logger.debug("Extraction failed for file %s", log_safe(filename))
 
         direct_url_info = await self.get_direct_url_info(
             storage_key,

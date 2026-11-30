@@ -151,6 +151,7 @@ async def cached_readiness(checkpointer: Any, store: Any, cache: Any) -> dict[st
             checks = await readiness(checkpointer, store, cache)
             _cache["result"] = {k: v for k, v in checks.items() if v != SKIPPED}
             _cache["at"] = loop.time()
+            logger.debug("Readiness checked: %s", checks)
         return dict(_cache["result"])
 
 

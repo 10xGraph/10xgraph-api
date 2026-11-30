@@ -48,7 +48,7 @@ class ThreadNamingMixin:
         )
         if res:
             # The name is user text (the first message by default): only LOG_LEVEL=DEBUG shows it.
-            logger.info("Thread %s named", log_safe(thread_id))
+            logger.debug("Thread %s named", log_safe(thread_id))
             logger.debug("Thread %s name: %s", log_safe(thread_id), log_safe(thread_name))
 
         return thread_name

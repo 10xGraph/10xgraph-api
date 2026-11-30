@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import json
+import time
 from typing import Any
 
 from fastapi import Depends, HTTPException, WebSocket, WebSocketDisconnect
@@ -103,13 +104,13 @@ async def _next_ws_input(
         await _close_expired(websocket)
         return None
     except WebSocketDisconnect:
-        logger.info("WebSocket client disconnected")
+        logger.debug("WebSocket client disconnected")
         return None
     except WsFrameTooLarge as exc:
         await _close_too_big(websocket, exc)
         return None
     except json.JSONDecodeError as exc:
-        logger.warning("WebSocket received non-JSON frame: %s", exc)
+        logger.debug("WebSocket received non-JSON frame: %s", exc)
         await _send_ws_error(websocket, "Invalid request: frame is not valid JSON")
         return _WS_SKIP
     try:
@@ -118,7 +119,7 @@ async def _next_ws_input(
             raise ClientInputError(problem)
         return ws_input
     except Exception as e:
-        logger.warning("WebSocket received invalid input: %s", _error_summary(e))
+        logger.debug("WebSocket received invalid input: %s", _error_summary(e))
         # The validation text can quote the submitted values; production sends the generic one.
         await _send_ws_error(websocket, f"Invalid request: {_client_error(e)}")
         return _WS_SKIP
@@ -264,13 +265,13 @@ async def websocket_graph(  # noqa: PLR0912, PLR0915
     1013  rejected: rate limit or connection cap exceeded (try again later)
     """
     await websocket.accept(subprotocol=ws_bearer_subprotocol(websocket))
-    logger.info("WebSocket graph connection accepted")
+    logger.debug("WebSocket graph connection accepted")
 
     # Wrong agent type for this endpoint: a live (realtime) graph cannot be driven over
     # the turn-based stream socket. Reject up front with a clear error instead of failing
     # mid-run when the graph refuses invoke/stream.
     if service.is_live_agent:
-        logger.warning("Rejected /v1/graph/ws connection: graph is a live agent")
+        logger.info("Rejected /v1/graph/ws connection: graph is a live agent; closing with 1008")
         with contextlib.suppress(Exception):
             await _send_ws_error(
                 websocket,
@@ -284,6 +285,8 @@ async def websocket_graph(  # noqa: PLR0912, PLR0915
     max_frame = _ws_max_frame_chars()
     frames = _WsFrames(websocket)
     invalid_frames = 0
+    runs = 0
+    close_code: int | None = None
     try:
         while True:
             ws_input = await _next_ws_input(frames, websocket, max_frame, identity)
@@ -296,7 +299,11 @@ async def websocket_graph(  # noqa: PLR0912, PLR0915
                 retry_after = await ws_run_allowed(websocket)
                 if retry_after is not None or invalid_frames > WS_MAX_INVALID_FRAMES:
                     code = 1008 if retry_after is None else WS_TRY_AGAIN_LATER
-                    logger.warning("WebSocket closed after too many invalid frames")
+                    logger.info(
+                        "WebSocket closed: too many invalid frames or rate limit (%d invalid)",
+                        invalid_frames,
+                    )
+                    close_code = code
                     with contextlib.suppress(Exception):
                         await websocket.close(code=code)
                     break
@@ -311,10 +318,14 @@ async def websocket_graph(  # noqa: PLR0912, PLR0915
                 continue
 
             thread_id = _ws_run_thread_id(ws_input)
-            logger.info(
-                "WebSocket graph run: invoke_type=%s, thread_id=%s",
+            runs += 1
+            logger.debug(
+                "WebSocket graph run %d: invoke_type=%s thread=%s messages=%d on_busy=%s",
+                runs,
                 ws_input.invoke_type,
                 log_safe(thread_id),
+                len(ws_input.messages or []),
+                ws_input.on_busy,
             )
 
             # A thread the caller may not use or cannot run on: an error chunk, the socket
@@ -370,6 +381,7 @@ async def websocket_graph(  # noqa: PLR0912, PLR0915
                     idem.release()
                 await _send_thread_not_found(websocket)
                 continue
+            started = time.monotonic()
             try:
                 finished = await _ws_run(websocket, service, graph_input, identity, frames, checks)
                 if idem and finished:
@@ -378,6 +390,12 @@ async def websocket_graph(  # noqa: PLR0912, PLR0915
                 guard.release()
                 if idem:
                     idem.release()
+            logger.debug(
+                "WebSocket run %d ended: finished=%s duration_ms=%d",
+                runs,
+                finished,
+                (time.monotonic() - started) * 1000,
+            )
             if not finished:
                 break
 
@@ -389,18 +407,24 @@ async def websocket_graph(  # noqa: PLR0912, PLR0915
                 ).model_dump_json(),
             )
 
-    except WebSocketDisconnect:
-        logger.info("WebSocket client disconnected")
+    except WebSocketDisconnect as e:
+        close_code = e.code
+        logger.debug("WebSocket client disconnected")
     except _ServiceClosing:
         # The SERVICE_UNAVAILABLE error frame went out; now tell the client to reconnect.
         logger.info("WebSocket run refused: the graph is closing")
+        close_code = WS_SERVICE_RESTART
         with contextlib.suppress(Exception):
             await websocket.close(code=WS_SERVICE_RESTART)
     except WsSendTimeout:
-        logger.warning("WebSocket client is not reading; closing the socket")
+        logger.info("WebSocket client is not reading; closing the socket")
+        close_code = WS_TRY_AGAIN_LATER
         with contextlib.suppress(Exception):
             await websocket.close(code=WS_TRY_AGAIN_LATER)
     except Exception as e:
-        logger.error("WebSocket graph connection error: %s", e)
+        logger.exception("WebSocket graph connection error: %s", e)
+        close_code = 1011
         with contextlib.suppress(Exception):
             await websocket.close(code=1011)
+    finally:
+        logger.debug("WebSocket graph connection closed: runs=%d close_code=%s", runs, close_code)

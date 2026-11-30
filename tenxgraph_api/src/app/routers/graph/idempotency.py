@@ -128,6 +128,7 @@ class IdempotentRun:
         if result is not None and len(result) <= MAX_STORED_BYTES:
             record = {"fp": self.fp, "stored": True, "result": result}
         await _save(self.name, record)
+        logger.debug("Idempotency: stored=%s", record["stored"])
 
     def release(self) -> None:
         self.lease.release()
@@ -150,17 +151,21 @@ async def check(
 
     def _answer(record: dict[str, Any]) -> tuple[None, dict[str, Any]]:
         if record.get("fp") != fp:
+            logger.debug("Idempotency: key reused with a different request (%s)", kind)
             raise IdempotencyMismatch
+        logger.debug("Idempotency hit (%s): stored=%s", kind, bool(record.get("stored")))
         return None, record
 
     if (record := await _load(name)) is not None:
         return _answer(record)
     lease = await lease_manager().acquire(f"runs:idem:{ident}", 1)
     if lease is None:
+        logger.debug("Idempotency: first request with this key (%s) is still running", kind)
         raise IdempotencyConflict("a request with this Idempotency-Key is still running")
     if (record := await _load(name)) is not None:  # finished while we took the lease
         lease.release()
         return _answer(record)
+    logger.debug("Idempotency miss (%s): running and recording", kind)
     return IdempotentRun(name=name, fp=fp, lease=lease), None
 
 

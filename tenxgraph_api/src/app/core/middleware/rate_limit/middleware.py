@@ -76,6 +76,13 @@ class RateLimitMiddleware:
             fail_open=self.config.fail_open,
         )
         reset_at_epoch = int(time.time()) + decision.reset_after
+        logger.debug(
+            "Rate limit decision: by=%s allowed=%s remaining=%d reset_after=%ds",
+            self.config.by,
+            decision.allowed,
+            decision.remaining,
+            decision.reset_after,
+        )
 
         if not decision.allowed and decision.unavailable:
             # The cache store failed and fail_open is off: an outage, not the client's fault.
@@ -87,12 +94,12 @@ class RateLimitMiddleware:
         if not decision.allowed:
             await audit_event("rate_limit", "denied", reason="limit_exceeded")
             request_id = (scope.get("state") or {}).get("request_id", "unknown")
-            logger.warning(
-                "Rate limit exceeded for %s on %s %s",
-                log_safe(key),
+            logger.info(
+                "Rate limit exceeded on %s %s",
                 log_safe(request.method),
                 log_safe(request.url.path),
             )
+            logger.debug("Rate limit key: %s", log_safe(key))
             response = JSONResponse(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 content={

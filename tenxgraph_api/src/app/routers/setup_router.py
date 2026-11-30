@@ -103,3 +103,4 @@ def init_routes(
         app.include_router(tasks_router)
     app.include_router(ping_router)
     app.include_router(media_router)
+    logger.debug("Routes mounted: ag_ui=%s websocket=%s tasks=%s", ag_ui, websocket, tasks)

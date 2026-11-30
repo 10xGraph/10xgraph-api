@@ -128,8 +128,11 @@ async def _run_ag_ui(request, run_input, service, identity, config, idem, named)
     except ValueError:
         pass
 
-    logger.info(
-        "AG-UI run %s received for thread %s", log_safe(run_input.run_id), log_safe(thread_id)
+    logger.debug(
+        "AG-UI run request: run=%s thread=%s messages=%d",
+        log_safe(run_input.run_id),
+        log_safe(thread_id),
+        len(run_input.messages),
     )
     encoder = EventEncoder(accept=request.headers.get("accept") or "")
     # One run at a time per thread (AG-UI always waits); taken before the response starts so a

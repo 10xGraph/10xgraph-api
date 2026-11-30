@@ -24,6 +24,7 @@ from tenxgraph_api.jobs.context import cancel
 from tenxgraph_api.jobs.schedule_rules import HTTP_SCHEDULE_LABEL
 from tenxgraph_api.jobs.scheduler import sources
 from tenxgraph_api.jobs.worker import broker
+from tenxgraph_api.src.app.core import logger
 from tenxgraph_api.src.app.core.audit import audit_event
 from tenxgraph_api.src.app.core.auth.permissions import RequirePermission
 from tenxgraph_api.src.app.core.cache_store import BaseCacheStore
@@ -220,6 +221,7 @@ async def start_task(
     try:
         check_arguments(task, body.args, body.kwargs)
     except TaskArgumentError as exc:
+        logger.debug("Task %s refused: arguments do not fit", task.task_name)
         raise ClientInputError(str(exc)) from None
     store = _store()
     config: dict[str, Any] = {"user_id": identity.user_id if identity is not None else "anonymous"}
@@ -254,6 +256,13 @@ async def start_task(
             resource=f"schedule/{record.schedule_id}",
             identity=identity,
         )
+        logger.debug(
+            "Schedule added: task=%s schedule=%s args=%d kwargs=%d",
+            task.task_name,
+            record.schedule_id,
+            len(body.args),
+            len(body.kwargs),
+        )
         return success_response({"schedule_id": record.schedule_id}, request, status_code=202)
 
     task_id = broker.id_generator()
@@ -279,6 +288,13 @@ async def start_task(
         resource=f"task/{task_id}",
         identity=identity,
     )
+    logger.debug(
+        "Task enqueued: task=%s id=%s args=%d kwargs=%d",
+        task.task_name,
+        task_id,
+        len(body.args),
+        len(body.kwargs),
+    )
     return success_response({"task_id": task_id}, request, status_code=202)
 
 
@@ -299,6 +315,7 @@ async def get_task(
         return success_response(shown, request)
     record = await state.read_status(store, task_id)
     if schedule is not None or record is None or not _visible(record, identity, widen=True):
+        logger.debug("Task or schedule %s not found for this caller", task_id)
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
 
     data: dict[str, Any] = record.model_dump(mode="json")
@@ -328,6 +345,7 @@ async def change_schedule(
     async with _schedule_lock(store, schedule_id):
         record = await _read_schedule(store, schedule_id)
         if record is None or not _visible(record, identity, widen=False):
+            logger.debug("Schedule %s not found for this caller", schedule_id)
             raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
         task = _http_task(record.task_name)
         if await _sent(record):
@@ -344,6 +362,7 @@ async def change_schedule(
         resource=f"schedule/{schedule_id}",
         identity=identity,
     )
+    logger.debug("Schedule %s time changed", schedule_id)
     return success_response(record.model_dump(mode="json", exclude={"config", "slot_id"}), request)
 
 
@@ -373,10 +392,12 @@ async def cancel_task(
             resource=f"schedule/{task_id}",
             identity=identity,
         )
+        logger.debug("Schedule %s deleted", task_id)
         return success_response({"schedule_id": task_id, "deleted": True}, request)
     record = await state.read_status(store, task_id)
     if schedule is not None or record is None or not _visible(record, identity, widen=True):
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+    logger.debug("Cancelling task %s", task_id)
     await cancel(task_id)
     record = await state.read_status(store, task_id) or record
     await audit_event(

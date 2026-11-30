@@ -35,5 +35,5 @@ async def delete_expired_memories(
     The store loops its own batches until one comes back short, so one call clears the backlog.
     """
     deleted = await store.adelete_expired(batch_size=_config.batch_size)
-    logger.info("memory_cleanup deleted %d expired memories", deleted)
+    logger.debug("memory_cleanup deleted %d expired memories", deleted)
     return deleted

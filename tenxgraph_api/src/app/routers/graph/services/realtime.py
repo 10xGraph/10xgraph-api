@@ -1,5 +1,6 @@
 """The realtime (live agent) session: init-frame overrides and the event stream."""
 
+import time
 from typing import Any
 
 from tenxgraph.core.authz import Identity, UserCredential
@@ -52,14 +53,22 @@ class RealtimeMixin:
         if realtime:
             config["realtime"] = realtime
         await self._save_thread(config, thread_id)
-        logger.info("Realtime graph session starting: thread_id=%s", log_safe(thread_id))
+        logger.debug("Realtime graph session starting: thread_id=%s", log_safe(thread_id))
+        started = time.monotonic()
+        events = 0
 
         tools = ToolAudit(user, str(thread_id), None)
         async for event in self._graph.arealtime(input_queue, config):
+            events += 1
             await tools.record_live(event)
             yield event
 
-        logger.info("Realtime graph session completed: thread_id=%s", log_safe(thread_id))
+        logger.debug(
+            "Realtime graph session ended: thread=%s status=completed events=%d duration_ms=%d",
+            log_safe(thread_id),
+            events,
+            (time.monotonic() - started) * 1000,
+        )
 
     def _realtime_overrides(self, init: dict[str, Any]) -> dict[str, Any]:
         """Translate the client init frame into RealtimeConfig field overrides.
@@ -76,7 +85,7 @@ class RealtimeMixin:
             if value is None:
                 continue
             if init_key not in allowed:
-                logger.info(
+                logger.warning(
                     "Realtime init option %r is not in websocket.realtime_client_overrides; "
                     "ignored",
                     init_key,
@@ -109,7 +118,7 @@ class RealtimeMixin:
         restricted = dict(overrides)
         model = restricted.get("model")
         if model is not None and model not in self.config.websocket.realtime_models:
-            logger.info(
+            logger.warning(
                 "Realtime init model %r is not in websocket.realtime_models; ignored", model
             )
             restricted.pop("model")

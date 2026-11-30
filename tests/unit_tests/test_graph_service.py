@@ -94,7 +94,7 @@ class TestGraphServiceMethods:
         mock_thread_name_generator.generate_name.assert_called_once_with(["msg"])
         mock_checkpointer.aput_thread.assert_called_once()
         # M2: the name is user text (the first message by default); only the id is logged.
-        log.info.assert_called_once_with("Thread %s named", "1")
+        log.debug.assert_any_call("Thread %s named", "1")
 
         # The default (random) generator saves its name the same way.
         service.thread_name_generator = RandomThreadNameGenerator()

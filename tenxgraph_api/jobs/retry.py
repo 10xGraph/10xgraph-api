@@ -3,6 +3,7 @@ failures a retry cannot fix left alone."""
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from taskiq import TaskiqMessage, TaskiqResult
@@ -11,6 +12,9 @@ from taskiq.middlewares import SimpleRetryMiddleware
 
 from tenxgraph_api.jobs.arguments import TaskArgumentError
 from tenxgraph_api.jobs.context import TaskCancelled
+
+
+logger = logging.getLogger("tenxgraph_api.jobs")
 
 
 class DeliveryLimitError(RuntimeError):
@@ -46,3 +50,10 @@ class TaskRetryMiddleware(SimpleRetryMiddleware):
         await super().on_error(message, result, exception)
         if result.error is not exception:  # TaskIQ swapped it for NoResultError: a retry is sent
             result.error = RetryScheduled()
+            logger.warning(
+                "Task %s (%s) failed on attempt %d of %d: a retry is sent",
+                message.task_name,
+                message.task_id,
+                int(message.labels.get("_retries", 0)) + 1,
+                int(message.labels.get("max_retries", self.default_retry_count)),
+            )

@@ -18,6 +18,7 @@ from taskiq import InMemoryBroker
 from taskiq.cli.utils import import_tasks
 
 from tenxgraph_api.jobs.config import split_tasks
+from tenxgraph_api.src.app.core import logger
 
 
 def _import_task_modules(config_path: str, tasks: list[str]) -> None:
@@ -37,8 +38,10 @@ async def start_broker(config_path: str, tasks: list[str], container: InjectQ) -
     if isinstance(broker, InMemoryBroker):
         setup_taskiq(container, broker)
         wrap_tasks(broker)
+        logger.debug("Task broker started: in-memory, task modules=%d", len(tasks))
         return
     await broker.startup()
+    logger.debug("Task broker started: %s", type(broker).__name__)
 
 
 async def stop_broker() -> None:
@@ -46,3 +49,4 @@ async def stop_broker() -> None:
 
     if not isinstance(broker, InMemoryBroker):
         await broker.shutdown()
+        logger.debug("Task broker stopped: %s", type(broker).__name__)

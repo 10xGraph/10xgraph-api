@@ -14,8 +14,10 @@ from typing import Any
 
 from tenxgraph.core.authz import Identity
 
+from tenxgraph_api.src.app.core import logger
 from tenxgraph_api.src.app.core.config.graph_config import RunsConfig
 from tenxgraph_api.src.app.core.leases import Lease
+from tenxgraph_api.src.app.core.utils.log_sanitizer import log_safe
 from tenxgraph_api.src.app.routers.graph.run_limits import acquire_run_slot
 from tenxgraph_api.src.app.routers.graph.thread_lock import (
     OnBusy,
@@ -56,5 +58,7 @@ async def acquire_run_guard(
         slot = await acquire_run_slot(user, runs)
     except BaseException:
         thread_lock.release()
+        logger.debug("Run guard refused: thread=%s", log_safe(thread_id))
         raise
+    logger.debug("Run guard allowed: thread=%s", log_safe(thread_id) if thread_id else "new")
     return combine_leases(slot, thread_lock)

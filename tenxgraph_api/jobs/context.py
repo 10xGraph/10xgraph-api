@@ -57,6 +57,7 @@ async def cancel(task_id: str, broker: AsyncBroker | None = None) -> None:
     if store is None:
         raise RuntimeError("No cache store is bound: cancel needs one")
     await state.set_cancel_flag(store, task_id)
+    logger.debug("Cancel flag set for task %s", task_id)
     record = await state.read_status(store, task_id)
     if record is not None and record.status == "queued":
         # Only from ``queued``, checked on a fresh read: a worker that started the task in

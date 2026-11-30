@@ -6,6 +6,8 @@ from fastapi import FastAPI
 from injectq import InjectQ
 from tenxgraph.runtime.publisher.identity import UserIdMode
 
+from tenxgraph_api.src.app.core.utils.log_sanitizer import log_safe
+
 from .backends_publisher import BackendsPublisher, enabled_backends
 from .graph_config import GraphConfig
 from .metrics import resolve_use_metrics_endpoint
@@ -55,13 +57,13 @@ def _attach_otel_publisher(
 
     if existing is None:
         container.bind_instance(BasePublisher, otel_publisher)
-        logger.info("OTEL: OtelPublisher bound (level=%s)", level)
+        logger.debug("OTEL: OtelPublisher bound (level=%s)", level)
     elif isinstance(existing, CompositePublisher):
         existing.add_publisher(otel_publisher)
-        logger.info("OTEL: OtelPublisher added to existing CompositePublisher (level=%s)", level)
+        logger.debug("OTEL: OtelPublisher added to existing CompositePublisher (level=%s)", level)
     else:
         container.bind_instance(BasePublisher, CompositePublisher([existing, otel_publisher]))
-        logger.info(
+        logger.debug(
             "OTEL: wrapped %s + OtelPublisher in CompositePublisher (level=%s)",
             type(existing).__name__,
             level,
@@ -215,7 +217,7 @@ def setup_otel_provider(settings, *, metrics_owned: bool = False) -> bool:
 
             exporter = log_export_health(OTLPSpanExporter(endpoint=endpoint), "otlp-grpc")
             provider.add_span_processor(BatchSpanProcessor(exporter))
-            logger.info("OTEL: exporting traces to %s", endpoint)
+            logger.debug("OTEL: exporting traces to %s", log_safe(endpoint))
         except ImportError:
             logger.warning(
                 "OTEL_EXPORTER_OTLP_ENDPOINT is set but opentelemetry-exporter-otlp "
@@ -234,11 +236,11 @@ def setup_otel_provider(settings, *, metrics_owned: bool = False) -> bool:
         from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SimpleSpanProcessor
 
         provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))
-        logger.info("OTEL: no endpoint configured, printing spans to console")
+        logger.debug("OTEL: no endpoint configured, printing spans to console")
 
     trace.set_tracer_provider(provider)
     if metrics_owned:
-        logger.info("OTEL: metrics come from the metrics block")
+        logger.debug("OTEL: metrics come from the metrics block")
     else:
         _setup_otel_metrics(resource, endpoint)
     return True
@@ -272,7 +274,7 @@ def _setup_otel_metrics(resource, endpoint: str | None) -> None:
     reader = PeriodicExportingMetricReader(exporter)
     metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[reader]))
     setup_otel_metrics()
-    logger.info("OTEL: metrics enabled")
+    logger.debug("OTEL: metrics enabled")
 
 
 def _excluded_urls(app: FastAPI, scrape_path: str) -> str:
@@ -328,5 +330,5 @@ def _setup_otel(app: FastAPI, settings, meter_provider=None, scrape_path=None) -
         app, tracing=True, meter_provider=meter_provider, scrape_path=scrape_path
     ):
         return False
-    logger.info("OTEL: FastAPI instrumentation active (service=%s)", settings.OTEL_SERVICE_NAME)
+    logger.debug("OTEL: FastAPI instrumentation active (service=%s)", settings.OTEL_SERVICE_NAME)
     return True

@@ -24,9 +24,9 @@ from tenxgraph.core.authz import Identity
 
 from tenxgraph_api.src.app.core import logger
 from tenxgraph_api.src.app.core.config.graph_config import RunsConfig
+from tenxgraph_api.src.app.core.config.setup_logs import log_user_id
 from tenxgraph_api.src.app.core.leases import Lease, lease_manager
 from tenxgraph_api.src.app.core.redis_client import identity_key
-from tenxgraph_api.src.app.core.utils.log_sanitizer import log_safe
 
 
 HTTP_TOO_MANY_REQUESTS = 429
@@ -46,11 +46,17 @@ async def acquire_run_slot(user: Identity | None, runs: RunsConfig) -> Lease:
     """
     limit = runs.max_concurrent_per_user
     if user is None or limit is None:
+        logger.debug(
+            "Run slot not counted: %s", "no identity" if user is None else "no per-user limit"
+        )
         return Lease(None)
     lease = await lease_manager().acquire(run_slot_key(user), limit)
     if lease is None:
-        logger.warning(
-            "Concurrent run limit reached for user %s (max=%s)", log_safe(user.user_id), limit
+        # The caller is over its cap and gets a 429; the server is fine.
+        logger.info(
+            "Concurrent run limit reached for user %s (max=%s); refusing with 429",
+            log_user_id(user.user_id),
+            limit,
         )
         raise HTTPException(
             status_code=HTTP_TOO_MANY_REQUESTS,
@@ -60,6 +66,7 @@ async def acquire_run_slot(user: Identity | None, runs: RunsConfig) -> Lease:
             ),
             headers={"Retry-After": str(RUN_CAP_RETRY_AFTER_SECONDS)},
         )
+    logger.debug("Run slot taken: user=%s max=%s", log_user_id(user.user_id), limit)
     return lease
 
 
@@ -85,6 +92,7 @@ def release_when_done(stream: AsyncIterator[Any], slot: Lease) -> AsyncIterator[
                 logger.debug("Closing a released run stream failed: %s", exc)
             finally:
                 slot.release()
+                logger.debug("Run stream finished; run guard released")
 
     wrapped = _stream()
     weakref.finalize(wrapped, slot.release)

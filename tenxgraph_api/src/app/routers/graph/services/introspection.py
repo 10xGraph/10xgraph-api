@@ -30,7 +30,7 @@ class IntrospectionMixin:
 
     async def graph_details(self) -> GraphSchema:
         try:
-            logger.info("Getting graph details")
+            logger.debug("Reading graph details")
             res = self._graph.generate_graph()
             # Surface live/realtime capability so clients can route to /v1/graph/live
             # and gate their UI. Not part of core's generate_graph() output.
@@ -38,6 +38,11 @@ class IntrospectionMixin:
             if isinstance(info, dict):
                 info["is_realtime"] = self.is_live_agent
                 info["realtime_options"] = self._realtime_options() if self.is_live_agent else None
+            logger.debug(
+                "Graph details: nodes=%d edges=%d",
+                len(res.get("nodes") or []),
+                len(res.get("edges") or []),
+            )
             return GraphSchema(**res)
         except Exception as e:
             _log_run_error(e, "Failed to get graph details")
@@ -101,6 +106,7 @@ class IntrospectionMixin:
                 )
             )
 
+        logger.debug("Graph tools: nodes=%d tools=%d", len(node_schemas), total_tools)
         return GraphToolsSchema(
             node_count=len(node_schemas),
             tool_count=total_tools,
@@ -162,7 +168,7 @@ class IntrospectionMixin:
 
     async def get_state_schema(self) -> dict:
         try:
-            logger.info("Getting state schema")
+            logger.debug("Reading the state schema")
             res: BaseModel = self._graph._state
             return res.model_json_schema()
         except Exception as e:

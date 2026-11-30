@@ -105,8 +105,8 @@ class FixMixin:
             HTTPException: If the operation fails
         """
         try:
-            logger.info("Starting fix graph operation for thread: %s", log_safe(thread_id))
-            logger.debug("User id: %s", log_safe(log_user_id(user.user_id) if user else None))
+            logger.debug("Starting fix graph operation for thread %s", log_safe(thread_id))
+            logger.debug("Fix requested by user %s", log_user_id(user.user_id) if user else None)
 
             # Start with client config if provided, then overlay trusted attributes
             fix_config = client_config(config)
@@ -116,7 +116,7 @@ class FixMixin:
             logger.debug("Fetching current state from checkpointer")
             state: AgentState | None = await self.checkpointer.aget_state(fix_config)
             if not state:
-                logger.warning("No state found for thread: %s", log_safe(thread_id))
+                logger.debug("No state found for thread %s", log_safe(thread_id))
                 return {
                     "success": False,
                     "message": f"No state found for thread: {thread_id}",
@@ -125,7 +125,7 @@ class FixMixin:
                 }
 
             messages: list[Message] = list(state.context or [])
-            logger.debug(f"Found {len(messages)} messages in state")
+            logger.debug("Found %d messages in state", len(messages))
             if not messages:
                 return {
                     "success": True,
@@ -144,6 +144,9 @@ class FixMixin:
             else:
                 message = "No unanswered tool calls or orphaned tool results found"
 
+            logger.debug(
+                "Fix finished for thread %s: removed=%d", log_safe(thread_id), removed_count
+            )
             return {
                 "success": True,
                 "message": message,

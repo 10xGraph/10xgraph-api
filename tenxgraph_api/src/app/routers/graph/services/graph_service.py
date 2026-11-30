@@ -315,8 +315,11 @@ class GraphService(
             HTTPException: If stop operation fails or user doesn't have permission.
         """
         try:
-            logger.info("Stopping graph execution for thread: %s", log_safe(thread_id))
-            logger.debug("User id: %s", log_safe(log_user_id(user.user_id) if user else None))
+            logger.debug(
+                "Stopping graph execution for thread %s (user %s)",
+                log_safe(thread_id),
+                log_user_id(user.user_id) if user else None,
+            )
 
             # Start with client config if provided, then overlay trusted attributes
             stop_config = client_config(config)
@@ -326,9 +329,8 @@ class GraphService(
             # Call the graph's astop method
             result = await self._graph.astop(stop_config)
 
-            logger.info(
-                "Graph stop completed for thread %s: %s", log_safe(thread_id), log_safe(result)
-            )
+            # A stop by request is a rare event: one INFO line.
+            logger.info("Graph stop for thread %s: %s", log_safe(thread_id), log_safe(result))
             return result
 
         except Exception as e:
@@ -357,6 +359,7 @@ class GraphService(
             HTTPException: If graph execution fails.
         """
         run = _Run()
+        run_status = "aborted"  # cancelled before it finished
         try:
             logger.debug("Invoking graph with input: %s", log_safe(graph_input.messages))
             await self._start_run(run, graph_input, user, None, credential, checks)
@@ -368,7 +371,7 @@ class GraphService(
                 input_data, config, graph_input.response_granularity
             )
 
-            logger.info("Graph execution completed successfully")
+            run_status = "completed"
 
             # Extract messages and state from result
             messages: list[Message] = result.get("messages", [])
@@ -424,9 +427,17 @@ class GraphService(
         except Exception as e:
             # The same mapping as the stream's error chunk: typed and HTTP errors reach their
             # registered handlers, the rest become an HTTPException.
+            run_status = "failed"
             _log_run_error(e, "Graph execution failed")
             raise as_http_error(e, "Graph execution failed")
         finally:
+            logger.debug(
+                "Invoke run ended: thread=%s run=%s status=%s duration_ms=%d",
+                run.thread_id,
+                run.run_id,
+                run_status,
+                (datetime.now().timestamp() - run.started) * 1000 if run.started else 0,
+            )
             self._end_run(run)
 
     async def _start_run(
@@ -464,6 +475,13 @@ class GraphService(
         if self.telemetry:
             self.telemetry.start_run(run.thread_id, run.run_id, run.started)
         run.tools = ToolAudit(user, run.thread_id, run.run_id)
+        logger.debug(
+            "Run started: thread=%s run=%s new_thread=%s resume=%s",
+            run.thread_id,
+            run.run_id,
+            run.meta.get("is_new_thread"),
+            "resume" in run.input_data,
+        )
         # The client's results for its own tools: those tools ran in the frontend.
         run.tools.skip.update(tool_result_ids(run.input_data["messages"]))
         if "resume" in run.input_data:

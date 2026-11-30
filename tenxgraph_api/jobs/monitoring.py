@@ -55,12 +55,12 @@ class MonitoringMiddleware(TaskiqMiddleware):
         return message
 
     def post_send(self, message: TaskiqMessage) -> None:
-        logger.info("Task %s (%s) queued", message.task_name, message.task_id)
+        logger.debug("Task %s (%s) queued", message.task_name, message.task_id)
         self._count(message, "queued")
         self._publish(message, "update", "queued")
 
     def pre_execute(self, message: TaskiqMessage) -> TaskiqMessage:
-        logger.info("Task %s (%s) started", message.task_name, message.task_id)
+        logger.debug("Task %s (%s) started", message.task_name, message.task_id)
         self._started[message.task_id] = time.perf_counter()
         self._publish(message, "start", "started")
         return message
@@ -92,7 +92,7 @@ class MonitoringMiddleware(TaskiqMiddleware):
         if result.is_err:  # on_error already reported it
             logger.debug("Task %s (%s) ended with an error", message.task_name, message.task_id)
             return
-        logger.info(
+        logger.debug(
             "Task %s (%s) finished in %.2fs",
             message.task_name,
             message.task_id,

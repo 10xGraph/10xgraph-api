@@ -97,7 +97,12 @@ def _log_error(exc: Exception, fail_open: bool) -> None:
     action = "allowing" if fail_open else "denying (503)"
     if not _failing:
         _failing = True
-        logger.exception("Rate-limit cache store error; %s requests until it recovers", action)
+        log = logger.warning if fail_open else logger.error
+        log(
+            "Rate-limit cache store error; %s requests until it recovers",
+            action,
+            exc_info=True,
+        )
     else:
         logger.warning("Rate-limit cache store error (%s): %s: %s", action, type(exc).__name__, exc)
 

@@ -47,6 +47,7 @@ def interrupt_streams() -> None:
     """Tell every open stream wrapped by :func:`end_on_shutdown` to finish now."""
     global _interrupted  # noqa: PLW0603
     _interrupted = True
+    logger.info("Shutdown: ending %d open streams", len(_waiters))
     for waiter in list(_waiters):
         if not waiter.done():
             waiter.set_result(None)

@@ -81,6 +81,14 @@ async def worker_startup(state: TaskiqState) -> None:
     await check_backends(container, settings)
     setup_taskiq(container, broker)
     wrap_tasks(broker)
+    logger.info(
+        "Worker started: broker=%s result_backend=%s tasks=%d retries=%d cache_store=%s",
+        worker_config.broker.type,
+        worker_config.result_backend.type if worker_config.result_backend else "default",
+        len(broker.get_all_tasks()),
+        worker_config.retries,
+        graph_config.cache_store.type,
+    )
 
 
 async def worker_shutdown(state: TaskiqState) -> None:
@@ -91,6 +99,7 @@ async def worker_shutdown(state: TaskiqState) -> None:
     from tenxgraph_api.src.app.core.config.settings import get_settings
     from tenxgraph_api.src.app.core.lifecycle import close_resources
 
+    logger.info("Worker stopping")
     await close_resources(
         getattr(state, "container", None) or InjectQ.get_instance(),
         getattr(state, "graph", None),

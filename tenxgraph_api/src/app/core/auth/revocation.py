@@ -236,7 +236,9 @@ async def token_revoked(
         logger.error("Token revocation is on but no cache store is bound")
         raise TokenRevocationUnavailableError("Token revocation check unavailable")
     try:
-        return await is_revoked(cache, identity, config.token_lifetime)
+        revoked = await is_revoked(cache, identity, config.token_lifetime)
+        logger.debug("Token revocation check: revoked=%s", revoked)
+        return revoked
     except Exception as exc:
         logger.error("Token revocation check failed: %s", exc)
         raise TokenRevocationUnavailableError("Token revocation check unavailable") from exc

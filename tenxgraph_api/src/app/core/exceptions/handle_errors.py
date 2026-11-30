@@ -68,12 +68,12 @@ def _log_handled(
 ) -> None:
     """Log a handled exception at the level of the status the handler returns.
 
-    A 4xx is the client's mistake: one WARNING line (method, path, status, code), no traceback
+    A 4xx is the client's mistake: one DEBUG line (method, path, status, code), no traceback
     and no body. A 5xx is a server fault: ERROR with the traceback. A 501 is neither: the
     route is not offered by this setup, so it is logged like a 4xx.
     """
     if status_code < 500 or status_code == 501:  # noqa: PLR2004
-        logger.warning(
+        logger.debug(
             "%s: %s %s -> %s %s",
             label,
             request.method,
@@ -82,7 +82,7 @@ def _log_handled(
             error_code,
         )
     else:
-        logger.error(f"{label}: url: {request.base_url}", exc_info=exc)
+        logger.error("%s: url: %s", label, request.base_url, exc_info=exc)
 
 
 def init_errors_handler(app: FastAPI):  # noqa: PLR0915
@@ -121,7 +121,7 @@ def init_errors_handler(app: FastAPI):  # noqa: PLR0915
 
         # Log full details but return sanitized message in production
         if is_production and is_server_error:
-            logger.error(f"Request {request_id} - HTTPException details: {exc.detail}")
+            logger.error("Request %s - HTTPException details: %s", request_id, exc.detail)
 
         response = error_response(
             request,
@@ -142,7 +142,7 @@ def init_errors_handler(app: FastAPI):  # noqa: PLR0915
 
         # Log where and why validation failed, never the submitted values: exc (and its
         # traceback) embeds the raw request body, which can hold messages, files or tokens.
-        logger.warning(
+        logger.debug(
             "Request %s - validation failed: %s %s: %s",
             request_id,
             request.method,
@@ -184,7 +184,7 @@ def init_errors_handler(app: FastAPI):  # noqa: PLR0915
         # A ClientInputError or ModelNotFoundError is written for the client, so its message
         # survives production.
         if is_production and not isinstance(exc, CLIENT_MESSAGE_ERRORS):
-            logger.warning("Request %s - ValueError details: %s", request_id, log_safe(message))
+            logger.debug("Request %s - ValueError details: %s", request_id, log_safe(message))
             message = "Invalid input provided."
 
         return error_response(
@@ -252,7 +252,7 @@ def init_errors_handler(app: FastAPI):  # noqa: PLR0915
         message = _sanitize_error_message(str(exc), "VALIDATION_ERROR", is_production)
 
         if is_production:
-            logger.warning("Request %s - 10xGraph ValidationError: %s", request_id, log_safe(exc))
+            logger.debug("Request %s - 10xGraph ValidationError: %s", request_id, log_safe(exc))
 
         return error_response(
             request,
@@ -324,7 +324,7 @@ def init_errors_handler(app: FastAPI):  # noqa: PLR0915
 
     @app.exception_handler(StorageError)
     async def storage_error_exception_handler(request: Request, exc: StorageError):
-        logger.error(f"StorageError: url: {request.base_url}", exc_info=exc)
+        logger.error("StorageError: url: %s", request.base_url, exc_info=exc)
 
         kind = classify(exc)
         if kind is not None and (
@@ -340,7 +340,7 @@ def init_errors_handler(app: FastAPI):  # noqa: PLR0915
         message = _sanitize_error_message(original_message, error_code, is_production)
 
         if is_production:
-            logger.error(f"Request {request_id} - StorageError: {original_message}")
+            logger.error("Request %s - StorageError: %s", request_id, original_message)
 
         return error_response(
             request,
@@ -372,9 +372,9 @@ def init_errors_handler(app: FastAPI):  # noqa: PLR0915
             message = _sanitize_error_message(original_message, error_code, is_production)
 
             if is_production and status_code >= 500:  # noqa: PLR2004
-                logger.error(f"Request {request_id} - {name}: {original_message}")
+                logger.error("Request %s - %s: %s", request_id, name, original_message)
             elif is_production:
-                logger.warning("Request %s - %s: %s", request_id, name, log_safe(original_message))
+                logger.debug("Request %s - %s: %s", request_id, name, log_safe(original_message))
 
             response = error_response(
                 request,

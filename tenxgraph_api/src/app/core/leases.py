@@ -175,11 +175,13 @@ class LeaseManager:
                 return None
             return self._hold(self._fallback, key, store_key, limit, result.slot_id)
         if not result.granted or result.slot_id is None:
+            logger.debug("Lease refused for %s (limit %d)", log_safe(key), limit)
             return None
         if local and result.count + local > limit:
             # Leases taken in the fallback during an outage are invisible to the shared store.
             self._release_later(key, self._release_slot(self._cache, store_key, result.slot_id))
             return None
+        logger.debug("Lease taken for %s (limit %d)", log_safe(key), limit)
         return self._hold(self._cache, key, store_key, limit, result.slot_id)
 
     async def _take(
