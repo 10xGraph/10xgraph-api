@@ -7,6 +7,7 @@
 [![PyPI](https://img.shields.io/pypi/v/10xgraph-api?color=blue)](https://pypi.org/project/10xgraph-api/)
 [![Python](https://img.shields.io/pypi/pyversions/10xgraph-api)](https://pypi.org/project/10xgraph-api/)
 [![License](https://img.shields.io/github/license/10xGraph/10xgraph-api)](https://github.com/10xGraph/10xgraph-api/blob/main/LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/10xGraph/10xgraph-api/badge)](https://scorecard.dev/viewer/?uri=github.com/10xGraph/10xgraph-api)
 [![FreeAPI Verified](https://findfreeapi.com/api/badge/10xgraph-api)](https://findfreeapi.com/en/service/10xgraph-api)
 [![Star on GitHub](https://img.shields.io/badge/GitHub-Star-181717?logo=github)](https://github.com/10xGraph/10xGraph)
 
@@ -219,6 +220,14 @@ More: [Coming from Agentflow](https://10xgraph.com/docs/get-started/coming-from-
 ## Security
 
 Report vulnerabilities privately; see [SECURITY.md](https://github.com/10xGraph/10xgraph-api/blob/main/SECURITY.md). Do not open a public issue for a security problem. Production settings are listed in the [Production checklist](https://10xgraph.com/docs/server/production-checklist) and the [security model](https://10xgraph.com/docs/production/security-model).
+
+### Verify a release
+
+Releases are built and published from GitHub Actions with PyPI trusted publishing, with no stored upload token. Each wheel and sdist carries a signed build provenance attestation (shown on PyPI as verified details), and each [GitHub release](https://github.com/10xGraph/10xgraph-api/releases) includes an SPDX SBOM of what `pip install 10xgraph-api` brings in. To check a downloaded file:
+
+```bash
+gh attestation verify 10xgraph_api-<version>-py3-none-any.whl --repo 10xGraph/10xgraph-api
+```
 
 ---
 

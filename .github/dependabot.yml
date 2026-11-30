@@ -7,6 +7,9 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # Wait 7 days before proposing a new release, so a bad or pulled release is skipped.
+    cooldown:
+      default-days: 7
     labels: ["dependencies"]
     commit-message:
       prefix: "deps"
@@ -29,6 +32,9 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # Wait 7 days before proposing a new release, so a bad or pulled release is skipped.
+    cooldown:
+      default-days: 7
     labels: ["dependencies", "ci"]
     commit-message:
       prefix: "ci"
