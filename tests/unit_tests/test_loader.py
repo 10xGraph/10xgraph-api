@@ -243,19 +243,25 @@ def test_load_and_bind_auth_jwt_needs_no_path(monkeypatch, tmp_path):
     """The documented ``"auth": "jwt"`` config must boot (it has no path)."""
     from tenxgraph_api.src.app.core.auth.jwt_auth import JwtAuth
     from tenxgraph_api.src.app.core.config.graph_config import GraphConfig
+    from tenxgraph_api.src.app.core.config.settings import get_settings
 
     monkeypatch.setenv("JWT_SECRET_KEY", "x" * 32)
     monkeypatch.setenv("JWT_ALGORITHM", "HS256")
-    config_file = tmp_path / "10xgraph.json"
-    config_file.write_text('{"agent": "graph.react:app", "auth": "jwt"}')
+    # Settings are cached; an earlier test may have cached them without a key.
+    get_settings.cache_clear()
+    try:
+        config_file = tmp_path / "10xgraph.json"
+        config_file.write_text('{"agent": "graph.react:app", "auth": "jwt"}')
 
-    container = MagicMock(spec=InjectQ)
-    load_and_bind_auth(container, GraphConfig(str(config_file)).auth_config())
+        container = MagicMock(spec=InjectQ)
+        load_and_bind_auth(container, GraphConfig(str(config_file)).auth_config())
 
-    args, kwargs = container.bind_instance.call_args
-    assert args[0] == BaseAuth
-    assert isinstance(args[1], JwtAuth)
-    assert args[1].rbac is not None
+        args, kwargs = container.bind_instance.call_args
+        assert args[0] == BaseAuth
+        assert isinstance(args[1], JwtAuth)
+        assert args[1].rbac is not None
+    finally:
+        get_settings.cache_clear()
 
 
 @pytest.mark.asyncio
