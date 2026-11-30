@@ -83,9 +83,11 @@ class RequestSizeLimitMiddleware:
                 )
                 return
             if declared > max_size:
-                logger.warning(
-                    f"Request rejected: size {declared} bytes exceeds limit of "
-                    f"{max_size} bytes ({max_size_mb:.1f}MB)"
+                logger.info(
+                    "Request rejected: size %d bytes exceeds limit of %d bytes (%.1fMB)",
+                    declared,
+                    max_size,
+                    max_size_mb,
                 )
                 await audit_event("input", "denied", reason="request_too_large")
                 await self._too_large(scope, send, max_size)
@@ -100,9 +102,10 @@ class RequestSizeLimitMiddleware:
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
                 if received > max_size:
-                    logger.warning(
-                        f"Request rejected: streamed body passed the limit of "
-                        f"{max_size} bytes ({max_size_mb:.1f}MB)"
+                    logger.info(
+                        "Request rejected: streamed body passed the limit of %d bytes (%.1fMB)",
+                        max_size,
+                        max_size_mb,
                     )
                     await audit_event("input", "denied", reason="request_too_large")
                     raise RequestBodyTooLarge(max_size)

@@ -21,7 +21,7 @@ class TestInitSentry:
 
         with patch("tenxgraph_api.src.app.core.config.sentry_config.logger") as mock_logger:
             init_sentry(mock_settings)
-            mock_logger.warning.assert_called_once()
+            mock_logger.debug.assert_called_once()
 
     def test_init_sentry_empty_dsn(self):
         """Test Sentry init when DSN is empty string."""
@@ -31,7 +31,7 @@ class TestInitSentry:
 
         with patch("tenxgraph_api.src.app.core.config.sentry_config.logger") as mock_logger:
             init_sentry(mock_settings)
-            mock_logger.warning.assert_called_once()
+            mock_logger.debug.assert_called_once()
 
     def test_init_sentry_invalid_environment(self):
         """Test Sentry init with invalid environment."""

@@ -103,22 +103,46 @@ async def acquire_thread_lock(
     delay = THREAD_BUSY_POLL_MIN_SECONDS
     next_stop = 0.0
     waited = False
+    started = loop.time()
     while True:
         lease = await leases.acquire(key, 1)
         if lease is not None:
             if waited and is_disconnected is not None and await is_disconnected():
                 lease.release()
+                logger.debug(
+                    "Thread %s: client left while waiting for the lock", log_safe(thread_id)
+                )
                 raise ClientGoneError
+            logger.debug(
+                "Thread lock taken: thread=%s waited=%s wait_ms=%d",
+                log_safe(thread_id),
+                waited,
+                (loop.time() - started) * 1000,
+            )
             return lease
+        if not waited:
+            logger.debug(
+                "Thread %s is busy; waiting up to %.1fs (on_busy=%s)",
+                log_safe(thread_id),
+                wait_seconds,
+                on_busy,
+            )
         waited = True
         if is_disconnected is not None and await is_disconnected():
+            logger.debug("Thread %s: client left while waiting for the lock", log_safe(thread_id))
             raise ClientGoneError
         now = loop.time()
         if now >= deadline:
-            logger.warning("Thread %s is still busy after the wait limit", log_safe(thread_id))
+            # The client's request is refused (409); the server is fine.
+            logger.info(
+                "Thread %s is still busy after the wait limit (%.1fs); refusing with 409",
+                log_safe(thread_id),
+                wait_seconds,
+            )
             raise ThreadBusyError
         if on_busy == "cancel" and stop is not None and now >= next_stop:
             next_stop = now + THREAD_BUSY_STOP_RETRY_SECONDS
+            logger.debug("Asking the active run on thread %s to stop", log_safe(thread_id))
             try:
                 await stop()
             except Exception as exc:  # the wait below still applies; a stop is best effort
@@ -143,10 +167,12 @@ async def thread_write_guard(thread_id: Any) -> AsyncIterator[None]:
         yield
         return
     lease = await acquire_thread_lock(key, wait_seconds=0)
+    logger.debug("Thread write guard taken: thread=%s", log_safe(key))
     try:
         yield
     finally:
         lease.release()
+        logger.debug("Thread write guard released: thread=%s", log_safe(key))
 
 
 def requested_thread_id(config: dict[str, Any] | None) -> str | None:

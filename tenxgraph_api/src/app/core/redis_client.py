@@ -8,9 +8,13 @@ The limits come from the settings (``REDIS_SOCKET_TIMEOUT``, ``REDIS_CONNECT_TIM
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from tenxgraph.core.authz import Identity
+
+
+logger = logging.getLogger("tenxgraph_api.redis")
 
 
 def key_part(value: Any) -> str:
@@ -68,6 +72,12 @@ def create_redis(url: str, *, decode_responses: bool = False) -> Any:
 
     settings = get_settings()
     options = redis_options()
+    logger.debug(
+        "Redis client: max_connections=%s socket_timeout=%s connect_timeout=%s",
+        settings.REDIS_MAX_CONNECTIONS or "unbounded",
+        options.get("socket_timeout"),
+        options.get("socket_connect_timeout"),
+    )
     if settings.REDIS_MAX_CONNECTIONS > 0:
         pool = BlockingConnectionPool.from_url(
             url,

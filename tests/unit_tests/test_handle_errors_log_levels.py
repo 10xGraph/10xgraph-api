@@ -1,4 +1,4 @@
-"""B34: handled client errors log at WARNING without a traceback; server faults keep ERROR."""
+"""B34: handled client errors log at DEBUG without a traceback; server faults keep ERROR."""
 
 import logging
 import os
@@ -76,7 +76,7 @@ def _records(caplog):
 @pytest.mark.parametrize("mode", ["development", "production"])
 def test_client_errors_log_warning_without_traceback(caplog, raiser, status, mode):
     client = _client(raiser, mode)
-    with caplog.at_level(logging.DEBUG):
+    with caplog.at_level(logging.DEBUG, logger="10xgraph-api"):
         response = client.get("/boom/1")
 
     assert response.status_code == status
@@ -89,7 +89,7 @@ def test_client_errors_log_warning_without_traceback(caplog, raiser, status, mod
 
 def test_validation_error_logs_warning_without_traceback(caplog):
     client = _client(lambda: HTTPException(404, "x"))
-    with caplog.at_level(logging.DEBUG):
+    with caplog.at_level(logging.DEBUG, logger="10xgraph-api"):
         response = client.get("/boom/not-an-int")
 
     assert response.status_code == 422
@@ -100,7 +100,7 @@ def test_validation_error_logs_warning_without_traceback(caplog):
 
 def test_client_error_log_line_has_method_path_status_code(caplog):
     client = _client(lambda: HTTPException(404, "missing"))
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.DEBUG, logger="10xgraph-api"):
         client.get("/boom/7")
 
     messages = [r.getMessage() for r in _records(caplog)]
@@ -109,7 +109,7 @@ def test_client_error_log_line_has_method_path_status_code(caplog):
 
 def test_path_is_escaped_in_log_line(caplog):
     client = _client(lambda: HTTPException(404, "missing"))
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.DEBUG, logger="10xgraph-api"):
         client.get("/boom/7%0AFAKE%20ENTRY")
 
     assert all("\n" not in r.getMessage() for r in _records(caplog))
@@ -117,7 +117,7 @@ def test_path_is_escaped_in_log_line(caplog):
 
 def test_http_500_logs_error_with_traceback(caplog):
     client = _client(lambda: HTTPException(500, "server broke"))
-    with caplog.at_level(logging.DEBUG):
+    with caplog.at_level(logging.DEBUG, logger="10xgraph-api"):
         response = client.get("/boom/1")
 
     assert response.status_code == 500
@@ -129,7 +129,7 @@ def test_http_500_logs_error_with_traceback(caplog):
 def test_http_501_logs_warning_and_keeps_its_message(caplog):
     """A 501 says this setup does not offer the route: no traceback, and the reason is shown."""
     client = _client(lambda: HTTPException(501, "The configured media store cannot list files"))
-    with caplog.at_level(logging.DEBUG):
+    with caplog.at_level(logging.DEBUG, logger="10xgraph-api"):
         response = client.get("/boom/1")
 
     assert response.status_code == 501
@@ -140,26 +140,26 @@ def test_http_501_logs_warning_and_keeps_its_message(caplog):
 
 def test_graph_error_logs_error_with_traceback(caplog):
     client = _client(lambda: GraphError("broken"))
-    with caplog.at_level(logging.DEBUG):
+    with caplog.at_level(logging.DEBUG, logger="10xgraph-api"):
         response = client.get("/boom/1")
 
     assert response.status_code == 500
     assert any(r.levelno == logging.ERROR and r.exc_info for r in _records(caplog))
 
 
-def test_auth_rejection_logs_one_warning_without_token(caplog):
+def test_auth_rejection_logs_one_debug_line_without_token(caplog):
     secret = "eyJhbGciOi.secret-token-value"
     client = _client(
         lambda: UserAccountError(
             message=f"bad {secret}", error_code="INVALID_TOKEN", status_code=401
         )
     )
-    with caplog.at_level(logging.DEBUG):
+    with caplog.at_level(logging.DEBUG, logger="10xgraph-api"):
         response = client.get("/boom/1", headers={"Authorization": f"Bearer {secret}"})
 
     assert response.status_code == 401
     records = [r for r in _records(caplog) if "UserAccountError" in r.getMessage()]
-    assert [r.levelno for r in records] == [logging.WARNING]
+    assert [r.levelno for r in records] == [logging.DEBUG]
     assert "INVALID_TOKEN" in records[0].getMessage()
     assert records[0].exc_info is None
     assert not [r for r in _records(caplog) if r.levelno >= logging.ERROR]

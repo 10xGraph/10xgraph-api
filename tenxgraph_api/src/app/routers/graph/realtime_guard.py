@@ -59,7 +59,8 @@ async def realtime_connection_guard(
             cache, key, rl_config.requests, rl_config.window, fail_open=rl_config.fail_open
         )
         if not decision.allowed:
-            logger.warning("WebSocket rate limit exceeded for %s", log_safe(key))
+            logger.info("WebSocket rate limit exceeded; closing with 1013")
+            logger.debug("WebSocket rate limit key: %s", log_safe(key))
             raise WebSocketException(code=WS_TRY_AGAIN_LATER, reason="Rate limit exceeded")
 
     # 2) Concurrent-connection cap, then the per-user share of it. Leases on the cache store:
@@ -78,8 +79,9 @@ async def _connection_slots(
         if ws_config.max_connections is not None:
             lease = await manager.acquire("ws:all", ws_config.max_connections)
             if lease is None:
-                logger.warning(
-                    "WebSocket connection limit reached (max=%s)", ws_config.max_connections
+                logger.info(
+                    "WebSocket connection limit reached (max=%s); closing with 1013",
+                    ws_config.max_connections,
                 )
                 raise WebSocketException(code=WS_TRY_AGAIN_LATER, reason="Too many connections")
             leases.append(lease)
@@ -87,15 +89,15 @@ async def _connection_slots(
         if user_key and ws_config.max_connections_per_user is not None:
             lease = await manager.acquire(f"ws:user:{user_key}", ws_config.max_connections_per_user)
             if lease is None:
-                logger.warning(
-                    "WebSocket per-user connection limit reached for %s (max=%s)",
-                    log_safe(user_key),
+                logger.info(
+                    "WebSocket per-user connection limit reached (max=%s); closing with 1013",
                     ws_config.max_connections_per_user,
                 )
                 raise WebSocketException(
                     code=WS_TRY_AGAIN_LATER, reason="Too many connections for this user"
                 )
             leases.append(lease)
+        logger.debug("WebSocket connection slots taken: %d", len(leases))
         yield
     finally:
         for lease in leases:
@@ -118,7 +120,7 @@ async def ws_run_allowed(websocket: WebSocket) -> int | None:
     )
     if decision.allowed:
         return None
-    logger.warning("WebSocket run rate limit exceeded for %s", log_safe(key))
+    logger.info("WebSocket run rate limit exceeded; retry after %ss", decision.reset_after)
     return decision.reset_after
 
 

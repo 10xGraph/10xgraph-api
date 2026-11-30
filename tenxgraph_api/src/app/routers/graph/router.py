@@ -94,7 +94,11 @@ async def invoke_graph(
     """
     Invoke the graph with the provided input and return the final result.
     """
-    logger.info(f"Graph invoke request received with {len(graph_input.messages)} messages")
+    logger.debug(
+        "Graph run request: route=invoke thread=%s messages=%d",
+        log_safe(requested_thread_id(graph_input.config)),
+        len(graph_input.messages),
+    )
     checks = service.check_run_input(graph_input.messages, graph_input.config)
     # A thread the caller cannot run on is a 404 before anything is held.
     await service.require_run_thread(requested_thread_id(graph_input.config), identity)
@@ -131,8 +135,6 @@ async def invoke_graph(
         if idem:
             idem.release()
 
-    logger.info("Graph invoke completed successfully")
-
     return success_response(
         result,
         request,
@@ -155,7 +157,11 @@ async def stream_graph(
     """
     Stream the graph execution with real-time output.
     """
-    logger.info(f"Graph stream request received with {len(graph_input.messages)} messages")
+    logger.debug(
+        "Graph run request: route=stream thread=%s messages=%d",
+        log_safe(requested_thread_id(graph_input.config)),
+        len(graph_input.messages),
+    )
     # Before the response starts, so a blocked URL is a real 400 and a thread the caller
     # cannot run on a real 404, not an error chunk.
     checks = service.check_run_input(graph_input.messages, graph_input.config)
@@ -226,11 +232,9 @@ async def graph_details(
     identity: Identity | None = Depends(RequirePermission("graph", "read")),
 ):
     """Return the graph's nodes, edges and info."""
-    logger.info("Graph getting details")
+    logger.debug("Graph details requested")
 
     result: GraphSchema = await service.graph_details()
-
-    logger.info("Graph details returned successfully")
 
     return success_response(
         result,
@@ -254,11 +258,9 @@ async def graph_tools(
     identity: Identity | None = Depends(RequirePermission("graph", "read")),
 ):
     """List the tools exposed by the graph's tool nodes."""
-    logger.info("Graph getting tools")
+    logger.debug("Graph tools requested")
 
     result: GraphToolsSchema = await service.get_tools()
-
-    logger.info("Graph tools listed successfully")
 
     return success_response(
         result,
@@ -284,7 +286,7 @@ async def observability(
     identity: Identity | None = Depends(RequirePermission("graph", "read")),
 ):
     """Return the reconstructed observability trace for a thread."""
-    logger.info("Observability requested for thread %s", log_safe(thread_id))
+    logger.debug("Observability requested for thread %s", log_safe(thread_id))
 
     result: ObservabilitySchema = await service.get_observability(thread_id, identity, run_id)
 
@@ -307,11 +309,9 @@ async def state_schema(
     identity: Identity | None = Depends(RequirePermission("graph", "read")),
 ):
     """Return the JSON schema of the graph state."""
-    logger.info("Graph getting details")
+    logger.debug("Graph state schema requested")
 
     result: dict = await service.get_state_schema()
-
-    logger.info("Graph state schema returned successfully")
 
     return success_response(
         result,
@@ -345,7 +345,7 @@ async def stop_graph(
     Returns:
         Status information about the stop operation
     """
-    logger.info("Graph stop request received for thread: %s", log_safe(stop_request.thread_id))
+    logger.debug("Graph stop request received for thread %s", log_safe(stop_request.thread_id))
 
     await require_thread(service.checkpointer, identity, stop_request.thread_id)
     result = await service.stop_graph(stop_request.thread_id, identity, stop_request.config)
@@ -356,8 +356,6 @@ async def stop_graph(
         resource=f"thread/{stop_request.thread_id}",
         identity=identity,
     )
-
-    logger.info("Graph stop completed for thread %s", log_safe(stop_request.thread_id))
 
     return success_response(
         result,
@@ -406,7 +404,7 @@ async def fix_graph(
         HTTPException: If the fix operation fails or if no state is found
             for the given thread_id
     """
-    logger.info("Graph fix request received for thread: %s", log_safe(fix_request.thread_id))
+    logger.debug("Graph fix request received for thread %s", log_safe(fix_request.thread_id))
 
     # Fix writes state, so it stays in the caller's own threads whatever their reach.
     await require_thread(service.checkpointer, identity, fix_request.thread_id, run=True)
@@ -423,8 +421,6 @@ async def fix_graph(
         resource=f"thread/{fix_request.thread_id}",
         identity=identity,
     )
-
-    logger.info("Graph fix completed for thread %s", log_safe(fix_request.thread_id))
 
     return success_response(
         result,

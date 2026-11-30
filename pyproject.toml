@@ -422,8 +422,8 @@ ENVIRONMENT = "pytest"
 # --no-sources and fails if a git requirement reaches the metadata.
 # Before an API release that uses something only on core main, release core first and raise
 # the core floor in [project.dependencies] (and the dev group) to that version.
-# Pinned to core main at d71bc0d (merge of #393, fix/pg-pool).
-10xgraph = { git = "https://github.com/10xGraph/10xGraph", rev = "d71bc0d727c4a6a1112ccaa39bbc17226fa2d65f" }
+# Pinned to core main at a7f1bce (merge of #394, fix/pii-controls).
+10xgraph = { git = "https://github.com/10xGraph/10xGraph", rev = "a7f1bced9019d3e750a68d2ae548412a3236906c" }
 
 [tool.uv]
 # Core main still pins injectq<0.7; 0.7.0 fixes the optional-default bug (cleanup-review

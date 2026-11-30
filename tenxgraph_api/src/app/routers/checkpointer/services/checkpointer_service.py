@@ -12,6 +12,7 @@ from tenxgraph.utils.thread_info import ThreadInfo
 
 from tenxgraph_api.src.app.core import logger
 from tenxgraph_api.src.app.core.config.settings import get_settings
+from tenxgraph_api.src.app.core.config.setup_logs import log_user_id
 from tenxgraph_api.src.app.core.threads import require_thread, set_user
 from tenxgraph_api.src.app.core.utils.container import lookup
 from tenxgraph_api.src.app.core.utils.log_sanitizer import log_safe
@@ -222,6 +223,9 @@ class CheckpointerService:
 
         # this will return base pydantic model
         res = await self.checkpointer.aget_state(cfg)
+        logger.debug(
+            "Get state: thread=%s source=%s", log_safe(cfg["thread_id"]), "db" if res else "cache"
+        )
         if not res:
             rs = await self.checkpointer.aget_state_cache(cfg)
             if isinstance(rs, BaseModel):
@@ -247,6 +251,12 @@ class CheckpointerService:
         cfg = self._config(config, identity)
         thread_id = cfg["thread_id"]
         thread = await self._require(identity, thread_id, write=True)
+        logger.debug(
+            "Put state: thread=%s new_thread=%s keys=%d",
+            log_safe(thread_id),
+            thread is None,
+            len(state),
+        )
         async with thread_write_guard(thread_id):
             return await self._put_state(cfg, identity, state, new_thread=thread is None)
 
@@ -329,6 +339,7 @@ class CheckpointerService:
         await self._require(identity, cfg["thread_id"])
         async with thread_write_guard(cfg["thread_id"]):
             res = await self.checkpointer.aclear_state(cfg)
+        logger.debug("Cleared state: thread=%s", log_safe(cfg["thread_id"]))
         return ResponseSchema(success=True, message="State cleared successfully", data=res)
 
     # Messages
@@ -407,6 +418,14 @@ class CheckpointerService:
         has_more = await _has_more(
             len(res), offset, limit, lambda o: self.checkpointer.alist_messages(cfg, search, o, 1)
         )
+        logger.debug(
+            "List messages: thread=%s count=%d offset=%s limit=%s has_more=%s",
+            log_safe(cfg["thread_id"]),
+            len(res),
+            offset,
+            limit,
+            has_more,
+        )
         return MessagesListResponseSchema(
             messages=res, has_more=has_more, offset=offset or 0, limit=limit
         )
@@ -431,7 +450,7 @@ class CheckpointerService:
         except HTTPException:
             raise
         except Exception as exc:
-            logger.debug("File cleanup skipped for message %s: %s", log_safe(message_id), exc)
+            logger.warning("File cleanup skipped for message %s: %s", log_safe(message_id), exc)
         released: list[str] = []
         media = self._media_service()
         if media is not None and message is not None:
@@ -441,13 +460,18 @@ class CheckpointerService:
                     kept = set(await self._thread_media_keys(cfg, skip_message_id=message_id))
                     released = [k for k in dict.fromkeys(gone) if k not in kept]
             except Exception as exc:
-                logger.debug("File cleanup skipped for message %s: %s", log_safe(message_id), exc)
+                logger.warning("File cleanup skipped for message %s: %s", log_safe(message_id), exc)
         res = await self.checkpointer.adelete_message(cfg, message_id)
         if not res:
             # Nothing deleted (gone meanwhile): no file is released.
             raise HTTPException(status_code=404, detail="Message not found")
         if released and media is not None and cfg.get("thread_id") is not None:
             await media.unlink_threads(released, str(cfg["thread_id"]))
+        logger.debug(
+            "Deleted message: thread=%s files_released=%d",
+            log_safe(cfg.get("thread_id")),
+            len(released),
+        )
         return ResponseSchema(success=True, message="Message deleted successfully", data=res)
 
     # Threads
@@ -456,9 +480,9 @@ class CheckpointerService:
     ) -> ThreadResponseSchema:
         cfg = self._config(config, identity)
         logger.debug(
-            "User info: %s and thread config: %s",
-            log_safe(identity.user_id if identity else None),
-            log_safe(cfg),
+            "Get thread: thread=%s user=%s",
+            log_safe(cfg["thread_id"]),
+            log_user_id(identity.user_id) if identity else None,
         )
         res = await self._require(identity, cfg["thread_id"])
         return ThreadResponseSchema(thread=res.model_dump() if res else None)
@@ -489,6 +513,14 @@ class CheckpointerService:
                 limit,
                 lambda o: self.checkpointer.alist_threads(cfg, search, o, 1, **extra),
             )
+        logger.debug(
+            "List threads: count=%d offset=%s limit=%s has_more=%s filters=%d",
+            len(res),
+            offset,
+            limit,
+            has_more,
+            len(filters or {}),
+        )
         return ThreadsListResponseSchema(
             threads=[t.model_dump() for t in res],
             has_more=has_more,
@@ -514,9 +546,9 @@ class CheckpointerService:
         """
         cfg = self._config(config, identity)
         logger.debug(
-            "User info: %s and thread ID: %s",
-            log_safe(identity.user_id if identity else None),
+            "Delete thread: thread=%s user=%s",
             log_safe(thread_id),
+            log_user_id(identity.user_id) if identity else None,
         )
         try:
             thread = await self._require(identity, thread_id)
@@ -599,6 +631,7 @@ class CheckpointerService:
                     "result": res,
                 },
             )
+        logger.debug("Thread %s deleted", log_safe(thread_id))
         return ResponseSchema(success=True, message="Thread deleted successfully", data=res)
 
     # -------------------------------------------------

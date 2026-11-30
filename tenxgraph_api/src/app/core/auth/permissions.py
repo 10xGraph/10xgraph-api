@@ -283,6 +283,13 @@ async def _identity(
         connection, await auth.downstream_credential(connection, credential, claims)
     )
     set_request_user(identity.user_id)
+    logger.debug(
+        "Authenticated user %s (kind=%s, roles=%d, reach=%s)",
+        log_user_id(identity.user_id),
+        identity.kind,
+        len(identity.roles),
+        identity.reach.value,
+    )
     return identity
 
 
@@ -400,6 +407,13 @@ async def _authorize(
         await _audit_access(identity, permission, resource, "denied")
         raise
     await _audit_access(identity, permission, resource, "allowed" if allowed else "denied")
+    if allowed:
+        logger.debug(
+            "Permission %s allowed for user %s (reach=%s)",
+            permission,
+            log_user_id(identity.user_id),
+            identity.reach.value,
+        )
     if not allowed:
         if not audit_enabled():
             logger.warning("User %s lacks permission %s", log_user_id(identity.user_id), permission)

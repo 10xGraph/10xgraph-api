@@ -92,20 +92,19 @@ def init_sentry(settings: Settings = Depends(get_settings)) -> None:
     environment = settings.MODE.upper() if settings.MODE else ""
 
     if not settings.SENTRY_DSN:
-        logger.warning(
-            "Sentry is not configured. Sentry DSN is not set or running in local environment."
-        )
+        logger.debug("Sentry is not configured: SENTRY_DSN is not set")
         return
 
     allowed_environments = ["PRODUCTION", "STAGING", "DEVELOPMENT"]
     if environment not in allowed_environments:
         logger.warning(
-            f"Sentry is not configured for this environment: {environment}. "
-            f"Allowed environments are: {allowed_environments}"
+            "Sentry is not configured for this environment: %s. Allowed environments are: %s",
+            environment,
+            allowed_environments,
         )
         return
 
-    logger.info(f"Sentry is configured for environment: {environment}")
+    logger.debug("Sentry is configured for environment: %s", environment)
 
     try:
         import sentry_sdk
@@ -135,7 +134,7 @@ def init_sentry(settings: Settings = Depends(get_settings)) -> None:
             before_breadcrumb=scrub_breadcrumb,
             before_send=scrub_event,
         )
-        logger.debug("Sentry initialized")
+        logger.info("Sentry initialized (environment=%s)", environment)
     except ImportError:
         logger.warning("sentry_sdk not installed; install '10xgraph-api[sentry]' to enable Sentry")
     except Exception as exc:  # intentionally broad: init must not crash app

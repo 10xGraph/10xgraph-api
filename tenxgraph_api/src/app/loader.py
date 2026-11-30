@@ -54,15 +54,15 @@ def _load_errors(path: str, kind: str, label: str):
     """
     try:
         yield
-        logger.info(f"Successfully loaded {label} '{path.split(':')[1]}' from {path}.")
+        logger.debug("Loaded %s from %s", label, path)
     except ModuleNotFoundError as e:
-        logger.error(f"Module not found when loading {label} from {path}: {e}")
+        logger.error("Module not found when loading %s from %s: %s", label, path, e)
         raise ModuleNotFoundError(f"Module not found for {kind} path '{path}': {e}")
     except AttributeError as e:
-        logger.error(f"Attribute not found when loading {label} from {path}: {e}")
+        logger.error("Attribute not found when loading %s from %s: %s", label, path, e)
         raise AttributeError(f"Attribute not found for {kind} path '{path}': {e}")
     except Exception as e:
-        logger.error(f"Error loading {label} from {path}: {e}")
+        logger.error("Error loading %s from %s: %s", label, path, e)
         raise Exception(f"Failed to load {label} from {path}: {e}")
 
 
@@ -260,7 +260,7 @@ def apply_id_generator(
     check_id_type(getattr(graph, "_checkpointer", None), generator)
     if state_graph is not None:
         state_graph._id_generator = generator  # GET /v1/graph reports the generator from here
-    logger.info("ID generator: %s (id_generator %s)", type(generator).__name__, name)
+    logger.debug("ID generator: %s (id_generator %s)", type(generator).__name__, name)
     return generator
 
 
@@ -381,7 +381,7 @@ def _enable_token_revocation(container: InjectQ, config: GraphConfig, auth_enabl
         return
     container.bind_instance(TokenRevocationConfig, settings)
     store = container.try_get(BaseCacheStore)
-    logger.info("Token revocation enabled (cache store: %s).", type(store).__name__)
+    logger.debug("Token revocation enabled (cache store: %s)", type(store).__name__)
     workers = _web_concurrency()
     if is_in_memory(store) and (is_production() or workers > 1):
         logger.warning(
@@ -514,11 +514,11 @@ async def attach_all_modules(
             grouped.setdefault(tool.node_name, []).append(tool.to_tool_schema())
         for node_name, schemas in grouped.items():
             graph.attach_remote_tools(schemas, node_name)
-        logger.info("Attached %d configured remote tools", len(remote_tools))
+        logger.debug("Attached %d configured remote tools", len(remote_tools))
 
     apply_id_generator(graph, config, container)
 
-    logger.info("All modules attached successfully")
+    logger.debug("Graph %s loaded and modules attached", config.graph_path)
 
     # Bind the store instance (if configured) so the /v1/store endpoints — which
     # inject BaseStore via StoreService — can serve it. Without this the store
@@ -547,9 +547,9 @@ async def attach_all_modules(
 
     if not is_production():
         container.bind_instance(TelemetryStore, TelemetryStore())
-        logger.info("Local in-memory telemetry store bound (dev mode)")
+        logger.debug("Local in-memory telemetry store bound (dev mode)")
     else:
-        logger.info("Production mode: local telemetry store disabled (use OTEL/publisher)")
+        logger.debug("Production mode: local telemetry store disabled (use OTEL/publisher)")
 
     # Auth: the shared rules first (errors refuse the boot), then bind the BaseAuth or None.
     check_auth_at_boot(config, graph._checkpointer, store)
@@ -590,7 +590,8 @@ async def attach_all_modules(
     media_service = MediaService(settings=media_settings)
     container.bind_instance(MediaService, media_service)
 
-    logger.info("Container loaded successfully")
-    logger.debug(f"Container dependency graph: {container.get_dependency_graph()}")
+    logger.debug("Container loaded")
+    if logger.isEnabledFor(logging.DEBUG):
+        logger.debug("Container dependency graph: %s", container.get_dependency_graph())
 
     return graph

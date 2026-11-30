@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import mimetypes
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile
@@ -209,16 +210,17 @@ async def upload_file(
         raise HTTPException(status_code=400, detail="Empty file")
 
     if not validate_magic_bytes(data, mime):
-        logger.warning(
-            "Rejected upload %s: content does not match %s", log_safe(filename), log_safe(mime)
-        )
+        # The upload is refused (415): the client's file, not a server fault.
+        logger.info("Rejected upload: content does not match %s", log_safe(mime))
+        logger.debug("Rejected upload name: %s", log_safe(filename))
         raise HTTPException(
             status_code=415, detail=f"file content does not match {mime.split(';', 1)[0].strip()}"
         )
 
-    # The file name is user text: INFO logs the type and size only.
-    logger.info("File upload: %s, %d bytes", log_safe(mime), len(data))
+    # The file name is user text: only DEBUG logs it, through log_safe.
+    logger.debug("File upload: %s, %d bytes", log_safe(mime), len(data))
     logger.debug("File upload name: %s", log_safe(filename))
+    started = time.monotonic()
 
     try:
         # Record the uploader as the owner, so the file cannot later be read by a
@@ -235,6 +237,11 @@ async def upload_file(
     except ValueError as exc:
         raise HTTPException(status_code=413, detail=client_error_detail(exc))
 
+    logger.debug(
+        "File stored: id=%s duration_ms=%d",
+        result.get("file_id"),
+        (time.monotonic() - started) * 1000,
+    )
     await audit_event(
         "change",
         "success",
@@ -271,6 +278,9 @@ async def list_files(
         items, has_more = await service.list_files(_user_id(identity), offset, limit, user=identity)
     except NotImplementedError:
         raise HTTPException(status_code=501, detail="The configured media store cannot list files")
+    logger.debug(
+        "List files: count=%d offset=%d limit=%d has_more=%s", len(items), offset, limit, has_more
+    )
     payload = FileListResponse(
         files=[FileListItem(**item) for item in items],
         has_more=has_more,
@@ -302,12 +312,12 @@ async def get_file(
             path, mime_type = local
             return _file_download_response(file_id, path, mime_type)
         data, mime_type = await service.get_file(file_id)
-    except KeyError:
-        raise HTTPException(status_code=404, detail="File not found")
-    except PermissionError:
+    except (KeyError, PermissionError) as exc:
         # 404, not 403: do not confirm that someone else's file_id exists.
+        logger.debug("Download refused: file=%s reason=%s", log_safe(file_id), type(exc).__name__)
         raise HTTPException(status_code=404, detail="File not found")
 
+    logger.debug("File download: id=%s bytes=%d", log_safe(file_id), len(data))
     return _download_response(file_id, data, mime_type)
 
 
@@ -389,11 +399,13 @@ async def delete_file(
     try:
         await service.ensure_can_access(file_id, _user_id(identity), identity, follow_reach=True)
         deleted = await service.delete_file(file_id)
-    except (KeyError, PermissionError, ValueError):
+    except (KeyError, PermissionError, ValueError) as exc:
         # 404, not 403: do not confirm that someone else's file_id exists.
+        logger.debug("Delete refused: file=%s reason=%s", log_safe(file_id), type(exc).__name__)
         raise HTTPException(status_code=404, detail="File not found")
     if not deleted:
         raise HTTPException(status_code=404, detail="File not found")
+    logger.debug("File deleted: id=%s", log_safe(file_id))
 
     await audit_event(
         "change", "success", action="files:delete", resource=f"file/{file_id}", identity=identity

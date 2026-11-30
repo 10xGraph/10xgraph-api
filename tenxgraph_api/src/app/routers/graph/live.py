@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import json
+import time
 from typing import Any
 
 from fastapi import Depends, HTTPException, WebSocket, WebSocketDisconnect
@@ -20,6 +21,7 @@ from tenxgraph_api.src.app.core.auth.permissions import (
     run_credential,
     ws_bearer_subprotocol,
 )
+from tenxgraph_api.src.app.core.utils.log_sanitizer import log_safe
 from tenxgraph_api.src.app.core.validation.request_config import resource_id_error
 from tenxgraph_api.src.app.routers.graph.realtime_guard import realtime_connection_guard
 from tenxgraph_api.src.app.routers.graph.router import router
@@ -177,13 +179,15 @@ async def realtime_graph_ws(  # noqa: PLR0911, PLR0912, PLR0915
     (turn-based) graph is rejected up front with close code 1008 — use ``/v1/graph/ws``.
     """
     await websocket.accept(subprotocol=ws_bearer_subprotocol(websocket))
-    logger.info("Realtime WebSocket connection accepted")
+    logger.debug("Realtime WebSocket connection accepted")
 
     # Wrong agent type for this endpoint: the realtime bridge requires a graph rooted at a
     # LiveAgent. Reject a turn-based graph up front with a normalized fatal error instead
     # of accepting the init frame and failing later inside ``arealtime``.
     if not service.is_live_agent:
-        logger.warning("Rejected /v1/graph/live connection: graph is not a live agent")
+        logger.info(
+            "Rejected /v1/graph/live connection: graph is not a live agent; closing with 1008"
+        )
         with contextlib.suppress(Exception):
             await websocket.send_text(
                 _realtime_event_json(
@@ -202,15 +206,15 @@ async def realtime_graph_ws(  # noqa: PLR0911, PLR0912, PLR0915
     try:
         init = await _receive_json_frame(websocket, REALTIME_MAX_FRAME_BYTES)
     except WebSocketDisconnect:
-        logger.info("Realtime client disconnected before init")
+        logger.debug("Realtime client disconnected before init")
         return
     except WsFrameTooLarge as exc:
-        logger.warning("Realtime init frame refused: %s", exc)
+        logger.info("Realtime init frame refused: %s", exc)
         with contextlib.suppress(Exception):
             await websocket.close(code=WS_MESSAGE_TOO_BIG)
         return
     except Exception as e:
-        logger.warning("Realtime init frame invalid: %s", e)
+        logger.info("Realtime init frame invalid: %s", e)
         with contextlib.suppress(Exception):
             await websocket.close(code=1003)
         return
@@ -220,7 +224,7 @@ async def realtime_graph_ws(  # noqa: PLR0911, PLR0912, PLR0915
         # Same rules as /v1/graph/ws: "new" starts a fresh thread, never a shared one.
         thread_id = _resolve_ws_thread(init)
         if problem := resource_id_error(thread_id, "thread_id"):
-            logger.warning("Realtime init frame refused: %s", problem)
+            logger.info("Realtime init frame refused: %s", problem)
             with contextlib.suppress(Exception):
                 await websocket.send_text(
                     _realtime_event_json(
@@ -232,7 +236,7 @@ async def realtime_graph_ws(  # noqa: PLR0911, PLR0912, PLR0915
             return
 
     if not isinstance(init, dict):
-        logger.warning("Realtime init frame must be a JSON object, got %s", type(init).__name__)
+        logger.info("Realtime init frame must be a JSON object, got %s", type(init).__name__)
         with contextlib.suppress(Exception):
             await websocket.close(code=1003)
         return
@@ -279,7 +283,7 @@ async def realtime_graph_ws(  # noqa: PLR0911, PLR0912, PLR0915
             await _close_live(websocket, *_thread_not_found())
             return
         except Exception as e:
-            logger.error("Realtime thread check failed: %s", e)
+            logger.exception("Realtime thread check failed: %s", e)
             with contextlib.suppress(Exception):
                 await websocket.close(code=1011)
             return
@@ -324,15 +328,20 @@ async def realtime_graph_ws(  # noqa: PLR0911, PLR0912, PLR0915
         await _ws_send(websocket, json.dumps({"type": "session_started", "thread_id": thread_id}))
     except Exception as e:
         # The client went away (or stopped reading) before the session began.
-        logger.info("Realtime client gone before session start: %s", type(e).__name__)
+        logger.debug("Realtime client gone before session start: %s", type(e).__name__)
         queue.close()
         guard.release()
         with contextlib.suppress(Exception):
             await websocket.close()
         return
 
+    session_started = time.monotonic()
+    audio_frames = 0
+    logger.debug("Realtime session started: thread=%s", log_safe(thread_id))
+
     async def upstream() -> None:
         """Pump client frames into the input queue until close/disconnect."""
+        nonlocal audio_frames
         try:
             while True:
                 message = await websocket.receive()
@@ -348,12 +357,13 @@ async def realtime_graph_ws(  # noqa: PLR0911, PLR0912, PLR0915
                         )
                         continue
                     queue.send_audio(data)
+                    audio_frames += 1
                     continue
                 text = message.get("text")
                 if text is not None and _dispatch_realtime_control(queue, text) == "close":
                     break
         except WebSocketDisconnect:
-            logger.info("Realtime client disconnected (upstream)")
+            logger.debug("Realtime client disconnected (upstream)")
         finally:
             queue.close()
 
@@ -370,7 +380,7 @@ async def realtime_graph_ws(  # noqa: PLR0911, PLR0912, PLR0915
             # Bad session config from the init frame (e.g. an invalid ``modalities`` value)
             # is a client error, not a server fault. Send a normalized, fatal error event
             # so the client can show why instead of seeing an opaque 1011 close.
-            logger.warning("Realtime session config rejected: %s", e)
+            logger.info("Realtime session config rejected: %s", e)
             with contextlib.suppress(Exception):
                 await websocket.send_text(
                     _realtime_event_json(
@@ -425,16 +435,22 @@ async def realtime_graph_ws(  # noqa: PLR0911, PLR0912, PLR0915
     except WebSocketDisconnect:
         # The client going away mid-session is a normal termination, not a server fault;
         # don't log it as an error or attempt a 1011 close on an already-closed socket.
-        logger.info("Realtime WebSocket client disconnected")
+        logger.debug("Realtime WebSocket client disconnected")
     except WsSendTimeout:
-        logger.warning("Realtime client is not reading; closing the socket")
+        logger.info("Realtime client is not reading; closing the socket")
         with contextlib.suppress(Exception):
             await websocket.close(code=WS_TRY_AGAIN_LATER)
     except Exception as e:
-        logger.error("Realtime WebSocket error: %s", e)
+        logger.exception("Realtime WebSocket error: %s", e)
         with contextlib.suppress(Exception):
             await websocket.close(code=1011)
     finally:
+        logger.debug(
+            "Realtime session closed: thread=%s audio_frames_in=%d duration_ms=%d",
+            log_safe(thread_id),
+            audio_frames,
+            (time.monotonic() - session_started) * 1000,
+        )
         queue.close()
         # Also when this handler itself is cancelled (shutdown): no child task outlives it.
         await _cancel_tasks(*tasks)

@@ -112,11 +112,15 @@ class LeasedScheduler(TaskiqScheduler):
             self.lease_until = started + LEASE_TTL
             if not was_leader:
                 logger.info("Scheduler lease taken (%s): sending schedules.", self.token)
+            else:
+                logger.debug("Scheduler lease renewed (%s)", self.token)
             self._standby_logged = False
             return
         self.lease_until = 0.0
         if was_leader:
-            logger.error("Scheduler lease lost to %s: this scheduler stops sending.", _text(holder))
+            logger.warning(
+                "Scheduler lease lost to %s: this scheduler stops sending.", _text(holder)
+            )
         elif not self._standby_logged:
             logger.warning(
                 "Another scheduler is running (lease %s held by %s). Run exactly one "
@@ -144,6 +148,7 @@ class LeasedScheduler(TaskiqScheduler):
                 task.schedule_id,
             )
             return
+        logger.debug("Schedule %s fires task %s", task.schedule_id, task.task_name)
         try:
             await self._send(source, task)
         except Exception:

@@ -89,10 +89,12 @@ def configure_audit(config: AuditConfig, *, auth_enabled: bool) -> None:
 
     if not config.enabled:
         set_sinks([])
+        logger.debug("Audit log is off")
         return
     if not auth_enabled:
         logger.warning("Audit log is on but auth is off: audit events carry user_id null")
     set_sinks(build_sinks(config.sinks), include_reads=config.include_reads)
+    logger.info("Audit log on: sinks=%s include_reads=%s", config.sinks, config.include_reads)
 
 
 async def audit_event(  # noqa: PLR0913

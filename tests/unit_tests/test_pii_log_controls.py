@@ -227,5 +227,5 @@ def test_thread_name_is_logged_at_debug_only(caplog, level, shown):
     with patch.object(naming_logger, "propagate", True), caplog.at_level(level, naming_logger.name):
         asyncio.run(service._save_thread_name({"thread_id": "7"}, 7, ["msg"]))
     text = caplog.text
-    assert "Thread 7 named" in text
+    assert ("Thread 7 named" in text) is shown
     assert ("My secret plan" in text) is shown

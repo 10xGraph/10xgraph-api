@@ -359,7 +359,7 @@ def get_settings() -> Settings:
         Settings: An instance of the Settings class containing
         application configurations.
     """
-    logger.info("Loading settings from environment variables and .env if present")
+    logger.debug("Loading settings from environment variables and .env if present")
     return Settings()  # type: ignore
 
 

@@ -49,8 +49,11 @@ def captured():
     stream = io.StringIO()
     handler = logging.StreamHandler(stream)
     logger = logging.getLogger("10xgraph-api")
+    previous = logger.level
     logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)  # a refused request is a DEBUG line
     yield stream
+    logger.setLevel(previous)
     logger.removeHandler(handler)
 
 

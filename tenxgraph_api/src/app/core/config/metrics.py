@@ -341,6 +341,8 @@ async def _bounded(what: str, call) -> None:
             what,
             TELEMETRY_FLUSH_SECONDS,
         )
+        return
+    logger.debug("%s finished in %.2fs", what, time.monotonic() - started)
 
 
 def check_scrape_route(app, scrape_route) -> None:

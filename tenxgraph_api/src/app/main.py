@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import time
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI
@@ -81,6 +82,8 @@ async def _sweep_media_loop(interval: float) -> None:
             removed = await sweep(MEDIA_SWEEP_MIN_AGE_SECONDS)
             if removed:
                 logger.info("Media sweeper removed %d orphan files", removed)
+            else:
+                logger.debug("Media sweeper found no orphan files")
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -105,12 +108,44 @@ async def _prepare_checkpointer() -> None:
         return
     try:
         await asyncio.wait_for(asetup(), BOOT_CLEANUP_TIMEOUT_SECONDS)
+        logger.debug("Checkpointer schema ready (%s)", type(checkpointer).__name__)
     except Exception as exc:
-        logger.error(
+        logger.warning(
             "Checkpointer setup failed at startup (%s: %s); it will be retried on first use",
             type(exc).__name__,
             exc,
         )
+
+
+def _log_startup_summary(graph: CompiledGraph | None) -> None:
+    """One INFO line with the settings in force. Names and types only: no URLs, no secrets."""
+    from tenxgraph.storage.store import BaseStore
+
+    from tenxgraph_api.src.app.core.config.backends_publisher import enabled_backends
+
+    auth = graph_config.auth_config()
+    rate_limit = graph_config.rate_limit
+    store = container.try_get(BaseStore)
+    publisher = getattr(graph, "_publisher", None)
+    checkpointer = getattr(graph, "_checkpointer", None)
+    worker = graph_config.worker
+    logger.info(
+        "Started: graph=%s auth=%s roles=%d default_role=%s cache_store=%s store=%s "
+        "checkpointer=%s publisher=%s tracing=%s rate_limit=%s jobs=%s mode=%s log_level=%s",
+        graph_config.graph_path,
+        auth.method if auth else "none",
+        len(auth.roles) if auth else 0,
+        auth.default_role if auth else None,
+        graph_config.cache_store.type,
+        type(store).__name__ if store is not None else "none",
+        type(checkpointer).__name__ if checkpointer is not None else "none",
+        type(publisher).__name__ if publisher is not None else "none",
+        ",".join(enabled_backends(graph_config.observability or {})) or "none",
+        f"{rate_limit.requests}/{rate_limit.window}s by {rate_limit.by}" if rate_limit else "off",
+        worker.broker.type if worker else "none",
+        settings.MODE,
+        settings.LOG_LEVEL,
+    )
 
 
 async def _check_backends(app: FastAPI) -> None:
@@ -135,6 +170,8 @@ async def lifespan(app: FastAPI):
     # Fail fast, in development and production, while a configured backend is unreachable.
     await _check_backends(app)
 
+    _log_startup_summary(graph)
+
     # Background tasks: import the task modules and start the broker for sending.
     if graph_config.worker is not None:
         from tenxgraph_api.src.app.routers.tasks import start_broker
@@ -153,6 +190,8 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    shutdown_started = time.monotonic()
+    logger.info("Shutdown started")
     app.state.draining = True  # readiness answers 503 from here on
     if sweeper is not None:
         sweeper.cancel()
@@ -172,6 +211,7 @@ async def lifespan(app: FastAPI):
         meter_provider=getattr(app.state, "meter_provider", None),
         stop_broker=stop_broker,
     )
+    logger.info("Shutdown finished in %.1fs", time.monotonic() - shutdown_started)
 
 
 app = FastAPI(

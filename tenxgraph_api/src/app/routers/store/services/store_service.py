@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from fastapi import HTTPException
@@ -11,6 +12,7 @@ from tenxgraph.storage.store.store_schema import MemoryOrigin
 
 from tenxgraph_api.src.app.core import logger
 from tenxgraph_api.src.app.core.threads import set_user
+from tenxgraph_api.src.app.core.utils.log_sanitizer import log_safe
 from tenxgraph_api.src.app.core.validation.client_filters import (
     check_store_filters,
     filter_errors_as_client_errors,
@@ -182,6 +184,7 @@ class StoreService:
         # Validated before anything runs (no embedding call for a bad filter); 422 when bad.
         check_store_filters(store, payload.filters)
 
+        started = time.monotonic()
         with filter_errors_as_client_errors():
             results = await store.asearch(
                 cfg,
@@ -197,6 +200,13 @@ class StoreService:
                 **_origins(payload.origins),
                 **options,
             )
+        logger.debug(
+            "Store search: strategy=%s limit=%s hits=%d duration_ms=%d",
+            payload.retrieval_strategy,
+            payload.limit,
+            len(results),
+            (time.monotonic() - started) * 1000,
+        )
         return MemorySearchResponseSchema(results=results)
 
     async def get_memory(
@@ -210,7 +220,9 @@ class StoreService:
         cfg = self._config(config, identity)
         result = await store.aget(cfg, memory_id, **_client_options(options))
         if result is None:
+            logger.debug("Memory %s not found for this caller", log_safe(memory_id))
             raise _memory_not_found()
+        logger.debug("Get memory: id=%s", log_safe(memory_id))
         return MemoryItemResponseSchema(memory=result)
 
     async def list_memories(
@@ -233,12 +245,21 @@ class StoreService:
         if client_filters:
             list_kwargs["filters"] = client_filters
         list_kwargs.update(_origins(origins))
+        started = time.monotonic()
         with filter_errors_as_client_errors():
             rows = await store.aget_all(
                 cfg, limit=offset + limit + 1, **list_kwargs, **_client_options(options)
             )
         page = list(rows[offset : offset + limit])
         has_more = len(rows) > offset + limit
+        logger.debug(
+            "List memories: count=%d offset=%d limit=%d has_more=%s duration_ms=%d",
+            len(page),
+            offset,
+            limit,
+            has_more,
+            (time.monotonic() - started) * 1000,
+        )
         return MemoryListResponseSchema(
             memories=page,
             has_more=has_more,
@@ -267,8 +288,10 @@ class StoreService:
             )
         except (ValueError, PermissionError) as exc:
             if _is_not_found(exc):
+                logger.debug("Update: memory %s not found", log_safe(memory_id))
                 raise _memory_not_found() from exc
             raise
+        logger.debug("Updated memory: id=%s", log_safe(memory_id))
         return MemoryOperationResponseSchema(success=True, data=result)
 
     async def delete_memory(
@@ -284,6 +307,7 @@ class StoreService:
         # Read first under the same scope: a store that deletes silently would otherwise
         # answer 200 for a memory the caller cannot see.
         if await store.aget(cfg, memory_id, **options) is None:
+            logger.debug("Delete: memory %s not found", log_safe(memory_id))
             raise _memory_not_found()
         try:
             result = await store.adelete(cfg, memory_id, **options)
@@ -291,6 +315,7 @@ class StoreService:
             if _is_not_found(exc):
                 raise _memory_not_found() from exc
             raise
+        logger.debug("Deleted memory: id=%s", log_safe(memory_id))
         return MemoryOperationResponseSchema(success=True, data=result)
 
     async def forget_memory(
@@ -312,4 +337,5 @@ class StoreService:
         forget_kwargs.update(options)
         with filter_errors_as_client_errors():
             result = await store.aforget_memory(cfg, **forget_kwargs)
+        logger.debug("Forget memories: filters=%d", len(payload.filters or {}))
         return MemoryOperationResponseSchema(success=True, data=result)

@@ -15,6 +15,8 @@ import zipfile
 from pathlib import PurePosixPath
 from typing import Any
 
+from tenxgraph_api.src.app.core.utils.log_sanitizer import log_safe
+
 
 logger = logging.getLogger("tenxgraph_api.media.extractor")
 
@@ -246,8 +248,10 @@ class DocumentExtractor:
             if isinstance(data, bytes):
                 extension = _handler_extension(filename, mime_type)
                 if extension is None:
-                    logger.info(
-                        "Not extracting %s (%s): not a supported document", filename, mime_type
+                    logger.debug(
+                        "Not extracting %s (%s): not a supported document",
+                        log_safe(filename),
+                        log_safe(mime_type),
                     )
                     return None
                 if extension == ".pdf":
@@ -257,7 +261,7 @@ class DocumentExtractor:
                 if extension in _SIZE_CAPPED_EXTENSIONS and len(data) > MAX_TEXT_DOCUMENT_BYTES:
                     logger.warning(
                         "Not extracting %s: %d bytes exceeds the %d byte limit for %s files",
-                        filename,
+                        log_safe(filename),
                         len(data),
                         MAX_TEXT_DOCUMENT_BYTES,
                         extension,
@@ -268,12 +272,12 @@ class DocumentExtractor:
             return _as_text(await self.extractor.extract(data))
 
         except TimeoutError as exc:
-            logger.warning("Document extraction timed out for %s", filename)
+            logger.warning("Document extraction timed out for %s", log_safe(filename))
             raise ValueError("Document extraction timed out") from exc
 
         except FileTypeNotSupportedError:  # type: ignore
-            logger.warning("Document type not supported for extraction: %s", filename)
+            logger.debug("Document type not supported for extraction: %s", log_safe(filename))
             return None
         except ExtractionError as exc:  # type: ignore
-            logger.exception("Document extraction failed for %s", filename)
+            logger.exception("Document extraction failed for %s", log_safe(filename))
             raise ValueError("Failed to extract text from document") from exc

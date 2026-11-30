@@ -389,7 +389,7 @@ def test_metrics_and_legacy_otel_share_one_instrument_call_and_one_meter_provide
         patch.object(sm, "setup_metrics", return_value=provider),
         patch.object(observability_module, "_setup_otel_metrics") as legacy_metrics,
         patch.object(sm, "_attach_otel_publisher"),
-        caplog.at_level(logging.INFO, logger="10xgraph-api"),
+        caplog.at_level(logging.DEBUG, logger="10xgraph-api"),
     ):
         sm.setup_middleware(app, graph_config=_graph_config(_cfg()), container=None)
 

@@ -78,6 +78,7 @@ async def close_resources(
     if stop_broker is not None:
         try:
             await stop_broker()
+            logger.debug("Task broker closed")
         except Exception as exc:
             logger.warning("Task broker close failed: %s", exc)
 
@@ -89,6 +90,7 @@ async def close_resources(
         auth = container.try_get(BaseAuth)
         if auth is not None and hasattr(auth, "aclose"):
             await auth.aclose()
+            logger.debug("Auth closed")
     except Exception as exc:
         logger.warning("Auth close failed: %s", exc)
 
@@ -109,11 +111,13 @@ async def _close_cache_store(container: InjectQ) -> None:
             await leases.aclose()
         else:
             await wait_for_releases()
+        logger.debug("Leases closed")
     except Exception as exc:
         logger.warning("Lease close failed: %s", exc)
     try:
         cache_store = container.try_get(BaseCacheStore)
         if cache_store is not None:
             await cache_store.aclose()
+            logger.debug("Cache store closed (%s)", type(cache_store).__name__)
     except Exception as exc:
         logger.warning("Cache store close failed: %s", exc)

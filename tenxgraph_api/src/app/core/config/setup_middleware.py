@@ -152,7 +152,7 @@ async def _stale_state_handler(request: Request, exc: Exception) -> JSONResponse
     that work. This is a genuine conflict, not a server fault: surface it as 409
     so the client can reload the thread and retry instead of seeing a 500.
     """
-    logger.warning("State conflict on concurrent run: %s", exc)
+    logger.info("State conflict on concurrent run: %s", exc)
     context = getattr(exc, "context", {}) or {}
     return JSONResponse(
         status_code=409,
@@ -222,7 +222,7 @@ class RequestIDMiddleware:
         state = scope.setdefault("state", {})
         state["request_id"] = request_id
         state["timestamp"] = timestamp
-        logger.debug(f"Requesting: Request ID: {request_id}, Timestamp: {timestamp}")
+        logger.debug("Requesting: Request ID: %s, Timestamp: %s", request_id, timestamp)
 
         async def send_with_id(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -236,7 +236,7 @@ class RequestIDMiddleware:
             await self.app(scope, receive, send_with_id)
         finally:
             request_context_var.reset(token)
-        logger.debug(f"Response: Request ID: {request_id}, Timestamp: {timestamp}")
+        logger.debug("Response: Request ID: %s, Timestamp: %s", request_id, timestamp)
 
     def _bind_context(self, scope: Scope, request_id: str, transport: str) -> Any:
         """Set the request context; client_ip is the address the rate limiter keys on."""
@@ -360,7 +360,7 @@ def setup_middleware(
                 config=rate_limit_config,
                 container=container,
             )
-            logger.info(
+            logger.debug(
                 "Rate limiting enabled: %d req/%ds, by=%s, exclude_paths=%s, "
                 "trusted_proxy_headers=%s, fail_open=%s",
                 rate_limit_config.requests,

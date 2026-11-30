@@ -43,9 +43,9 @@ def _stream_error_data(exc: Exception) -> dict[str, Any]:
 
 
 def _log_run_error(exc: Exception, what: str) -> None:
-    """A client mistake is one WARNING line; anything else is an ERROR."""
+    """A client mistake is one INFO line (the request was refused); anything else is an ERROR."""
     if client_error(exc, what).status_code < HTTPStatus.INTERNAL_SERVER_ERROR:
-        logger.warning("%s: %s", what, log_safe(exc))
+        logger.info("%s: %s", what, log_safe(exc))
     else:
         logger.error("%s: %s", what, log_safe(exc))
 

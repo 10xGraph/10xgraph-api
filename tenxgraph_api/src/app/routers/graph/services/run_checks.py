@@ -265,7 +265,7 @@ class RunChecksMixin:
                 return thread_id  # the checkpointer cannot tell; keep the old behaviour
             if owner is None:
                 return thread_id
-            logger.warning("Generated thread id %s is already taken; generating another", thread_id)
+            logger.debug("Generated thread id %s is already taken; generating another", thread_id)
         raise RuntimeError("Could not generate an unused thread id")
 
     async def _check_resume_target(
