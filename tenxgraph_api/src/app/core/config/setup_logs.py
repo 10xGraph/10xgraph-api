@@ -80,8 +80,9 @@ class JsonFormatter(logging.Formatter):
             if getattr(record, key, None):
                 entry[key] = getattr(record, key)
         # The record keeps the real id (Sentry applies the mode to its own copy).
-        if getattr(record, "user_id", None):
-            entry["user_id"] = log_user_id(record.user_id)
+        user_id = getattr(record, "user_id", None)
+        if user_id:
+            entry["user_id"] = log_user_id(user_id)
         if record.exc_info:
             entry["exc_info"] = self.formatException(record.exc_info)
         return json.dumps(entry, default=str)

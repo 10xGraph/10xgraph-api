@@ -97,7 +97,7 @@ def build_server(config: Config) -> DrainingServer:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m tenxgraph_api.src.app.serve")
-    parser.add_argument("--host", default="0.0.0.0")  # noqa: S104 - container listen address
+    parser.add_argument("--host", default="0.0.0.0")  # noqa: S104  # nosec B104 - container listen address
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args(argv)
 

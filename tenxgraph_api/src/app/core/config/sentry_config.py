@@ -1,11 +1,15 @@
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import Depends
 
 from tenxgraph_api.src.app.core import Settings, get_settings, logger
 from tenxgraph_api.src.app.core.config.setup_logs import log_user_id
 from tenxgraph_api.src.app.core.utils.log_sanitizer import redact_text
+
+
+if TYPE_CHECKING:
+    from sentry_sdk.types import Event, Hint
 
 
 # Sentry's default logging integration turns every ERROR log into an event. Handled client
@@ -57,10 +61,11 @@ def scrub_breadcrumb(crumb: dict[str, Any], hint: Any) -> dict[str, Any]:
     return crumb
 
 
-def scrub_event(event: dict[str, Any], hint: Any) -> dict[str, Any]:
+def scrub_event(event: "Event", hint: "Hint") -> "Event":
     """``before_send``: redact log text and exception values, apply ``user_id_mode``."""
-    _redact_keys(event, "message")
-    logentry = event.get("logentry")
+    data = cast(dict[str, Any], event)
+    _redact_keys(data, "message")
+    logentry = data.get("logentry")
     _redact_keys(logentry, "message", "formatted")
     if isinstance(logentry, dict):
         params = logentry.get("params")
@@ -68,10 +73,10 @@ def scrub_event(event: dict[str, Any], hint: Any) -> dict[str, Any]:
             logentry["params"] = [_redact(param) for param in params]
         elif isinstance(params, dict):
             logentry["params"] = {key: _redact(value) for key, value in params.items()}
-    for exception in (event.get("exception") or {}).get("values") or []:
+    for exception in (data.get("exception") or {}).get("values") or []:
         _redact_keys(exception, "value")
-    _redact_keys(event.get("request"), "url", "query_string")
-    _scrub_context(event.get("extra"))
+    _redact_keys(data.get("request"), "url", "query_string")
+    _scrub_context(data.get("extra"))
     return event
 
 
