@@ -1,10 +1,10 @@
 # Production Runtime
 
-Use this when changing API serving, deployment, auth/middleware, worker scaling, environment config, or Docker generation.
+Use this when you need to understand API serving, deployment, auth/middleware, worker scaling, environment config, or Docker generation.
 
 ## API Server
 
-`10xgraph dev` starts a Uvicorn ASGI server (local development, with reload) with FastAPI. The server loads the configured compiled graph once at startup and reuses it for requests.
+`10xgraph dev` starts the local development server (with reload) with FastAPI. Deploy with the image from `10xgraph build`; do not start the agent server with `uvicorn` yourself. Sizing and pools: `references/performance-and-tuning.md`. The server loads the configured compiled graph once at startup and reuses it for requests.
 
 Runtime components:
 

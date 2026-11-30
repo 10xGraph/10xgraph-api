@@ -44,10 +44,11 @@ def _init(path: Path, **options) -> int:
 
 def test_full_prompt_asks_worker_after_auth_and_defaults_to_none(monkeypatch) -> None:
     context, scripted, _ = _run_prompts(monkeypatch, _FULL)
-    assert scripted.asked[-3:] == [
+    assert scripted.asked[-4:] == [
         "How should the API be secured?",
         "Background tasks?",
         "Which extras?",
+        "Which coding assistant do you use?",
     ]
     assert context is not None and context["worker"] == "none"
 

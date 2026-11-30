@@ -568,6 +568,12 @@ def init(  # noqa: PLR0913
         "--worker",
         help="Full mode background worker: none (default), redis, rabbitmq, or kafka.",
     ),
+    skills: str | None = typer.Option(
+        None,
+        "--skills",
+        help="Install the 10xGraph skill for a coding assistant: claude, codex, github, standard "
+        "(the open standard: AGENTS.md + .agents/skills), or none (default none).",
+    ),
     yes: bool = typer.Option(
         False,
         "--yes",
@@ -627,6 +633,7 @@ def init(  # noqa: PLR0913
             yes=yes,
             non_interactive=non_interactive,
             dry_run=dry_run,
+            skills=skills,
         )
         sys.exit(exit_code)
     except Exception as e:
@@ -748,7 +755,7 @@ def skills(
         None,
         "--agent",
         "-a",
-        help="Target agent: codex, claude, github, or menu number 1, 2, 3",
+        help="Target agent: codex, claude, github, standard, or menu number 1, 2, 3, 4",
     ),
     path: str = typer.Option(
         ".",
@@ -794,7 +801,7 @@ def skills(
         help="Suppress all output except errors",
     ),
 ) -> None:
-    """Install bundled 10xGraph skills for Codex, Claude, or GitHub, or validate skills."""
+    """Install bundled 10xGraph skills (Codex, Claude, GitHub, open standard), or validate."""
     _configure_command(verbose=verbose, quiet=quiet)
 
     try:

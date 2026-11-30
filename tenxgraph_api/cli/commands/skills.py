@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -34,6 +34,9 @@ class _InstallArtifact:
     manifest: bool = False
     # Filled into a block template's ``{skill_path}``.
     skill_path: str = ""
+    # A file generated from the block template (plus ``frontmatter``) instead of copied.
+    rendered: bool = False
+    frontmatter: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +65,26 @@ class _AgentTarget:
 # any install location.
 _SKILL_SOURCE = "10xgraph"
 _BLOCK_SOURCE = "blocks/10xgraph.block.md"
+_TEMPLATES_ROOT = Path(__file__).resolve().parents[1] / "templates" / "skills"
+# Shown in place of the skill path before any skill is installed (`10xgraph init`).
+_NO_SKILL = (
+    "not installed yet; run `10xgraph skills --agent claude|codex|github|standard` to install it"
+)
+_COPILOT_FRONTMATTER = '---\napplyTo: "**"\n---\n\n'
+# A CLAUDE.md that is exactly this line imports AGENTS.md.
+CLAUDE_IMPORT = "@AGENTS.md"
+
+
+def block_body(skill_path: str = "") -> str:
+    """The 10xGraph rules, with the skill path filled in (or the install hint when empty)."""
+    text = (_TEMPLATES_ROOT / _BLOCK_SOURCE).read_text(encoding="utf-8")
+    return text.strip("\n").replace("{skill_path}", skill_path or _NO_SKILL)
+
+
+def render_block(skill_path: str = "") -> bytes:
+    """The rules between the start and end markers: the one text every agent file carries."""
+    return BLOCK_START + b"\n" + block_body(skill_path).encode("utf-8") + b"\n" + BLOCK_END
+
 
 _TARGETS: tuple[_AgentTarget, ...] = (
     _AgentTarget(
@@ -106,7 +129,10 @@ _TARGETS: tuple[_AgentTarget, ...] = (
             _InstallArtifact(
                 kind="file",
                 install_relpath=".github/instructions/10xgraph.instructions.md",
-                source_relpath="copilot/10xgraph.instructions.md",
+                source_relpath=_BLOCK_SOURCE,
+                skill_path=".github/skills/10xgraph",
+                rendered=True,
+                frontmatter=_COPILOT_FRONTMATTER,
             ),
             _InstallArtifact(
                 kind="folder",
@@ -118,11 +144,19 @@ _TARGETS: tuple[_AgentTarget, ...] = (
     ),
 )
 
+# The open standard (AGENTS.md + .agents/skills/) is exactly what Codex reads, so the target
+# reuses Codex's artifacts; only the name (and the end note) differ.
+_STANDARD = replace(_TARGETS[0], name="Standard")
+# `--all` and the interactive menu skip it: Codex already installs the same files.
+_MENU_TARGETS: tuple[_AgentTarget, ...] = _TARGETS
+_TARGETS = (*_TARGETS, _STANDARD)
+
 _AGENT_LOOKUP: dict[str, _AgentTarget] = {
     **{t.name.lower(): t for t in _TARGETS},
     "1": _TARGETS[0],
     "2": _TARGETS[1],
     "3": _TARGETS[2],
+    "4": _STANDARD,
 }
 
 
@@ -198,7 +232,7 @@ class SkillsCommand(BaseCommand):
             project_root = self._safe_project_root(path)
 
             if all_agents:
-                targets: tuple[_AgentTarget, ...] = _TARGETS
+                targets: tuple[_AgentTarget, ...] = _MENU_TARGETS
             elif agent:
                 targets = (self._normalize_agent(agent),)
             else:
@@ -292,7 +326,7 @@ class SkillsCommand(BaseCommand):
         prompts = self.output.prompts()
         prompts.require_interactive(
             field="agent",
-            alternatives="Pass --agent codex|claude|github, or --all.",
+            alternatives="Pass --agent codex|claude|github|standard, or --all.",
         )
 
         choices = [
@@ -304,7 +338,7 @@ class SkillsCommand(BaseCommand):
                 # touching anything reinstalls exactly what is already there.
                 checked=bool(self._existing_paths(project_root, target)),
             )
-            for target in _TARGETS
+            for target in _MENU_TARGETS
         ]
         names = prompts.checkbox(
             "Which agents should get the 10xGraph skill?",
@@ -422,7 +456,8 @@ class SkillsCommand(BaseCommand):
             artifact.install_relpath
             for target in targets
             if target.name in installed
-            for artifact in target.blocks
+            for artifact in self._artifacts(project_root, target)
+            if artifact.kind == "block"
         ]
         self.output.completion_screen(
             "Skills installed" if installed else "Nothing to install",
@@ -453,7 +488,7 @@ class SkillsCommand(BaseCommand):
                 templates_root / artifact.source_relpath,
                 project_root / artifact.install_relpath,
             )
-            for artifact in target.artifacts
+            for artifact in self._artifacts(project_root, target)
         ]
         for _artifact, _source, dest in installs:
             self._ensure_inside_project(project_root, dest)
@@ -494,7 +529,10 @@ class SkillsCommand(BaseCommand):
                     if artifact.manifest:
                         self._write_manifest(temp, target.name)
                 elif artifact.kind == "block":
-                    self._stage_block(artifact, source, dest, temp)
+                    self._stage_block(artifact, dest, temp)
+                elif artifact.rendered:
+                    body = block_body(artifact.skill_path)
+                    temp.write_text(artifact.frontmatter + body + "\n", encoding="utf-8")
                 else:
                     shutil.copyfile(source, temp)
         except BaseException:
@@ -517,14 +555,33 @@ class SkillsCommand(BaseCommand):
         return installed_paths
 
     @staticmethod
-    def _stage_block(artifact: _InstallArtifact, source: Path, dest: Path, temp: Path) -> None:
+    def _artifacts(project_root: Path, target: _AgentTarget) -> tuple[_InstallArtifact, ...]:
+        """The target's artifacts, with Claude's block moved to AGENTS.md when CLAUDE.md imports it.
+
+        A CLAUDE.md that holds the line `@AGENTS.md` already loads AGENTS.md, so a second copy
+        of the rules in CLAUDE.md would load them twice. The block goes to AGENTS.md (with the
+        Claude skill path) and CLAUDE.md is left alone. A symlinked CLAUDE.md never redirects.
+        """
+        claude_md = project_root / "CLAUDE.md"
+        redirect = False
+        if claude_md.is_file() and not claude_md.is_symlink():
+            lines = claude_md.read_text(encoding="utf-8", errors="replace").splitlines()
+            redirect = CLAUDE_IMPORT in lines
+        return tuple(
+            replace(artifact, install_relpath="AGENTS.md")
+            if redirect and artifact.kind == "block" and artifact.install_relpath == "CLAUDE.md"
+            else artifact
+            for artifact in target.artifacts
+        )
+
+    @staticmethod
+    def _stage_block(artifact: _InstallArtifact, dest: Path, temp: Path) -> None:
         """Write *dest* with our block set, to *temp*. Text outside the markers is kept as is.
 
         Missing file: just the block. Markers present: only the text between them changes.
         Otherwise the block is appended after one blank line.
         """
-        body = source.read_text(encoding="utf-8").replace("{skill_path}", artifact.skill_path)
-        block = BLOCK_START + b"\n" + body.strip("\n").encode("utf-8") + b"\n" + BLOCK_END
+        block = render_block(artifact.skill_path)
 
         if dest.exists() and not dest.is_file():
             raise FileOperationError(
@@ -598,13 +655,20 @@ class SkillsCommand(BaseCommand):
         if target.name == "Claude":
             note = (
                 "Restart Claude Code (or run /exit then `claude`) so it loads the new "
-                ".claude/skills/ directory. The 10xGraph block in CLAUDE.md tells Claude "
+                ".claude/skills/ directory. The 10xGraph block in CLAUDE.md (or AGENTS.md when "
+                "CLAUDE.md imports it) tells Claude "
                 "and its subagents to load the skill first; type /10xgraph to run it manually."
             )
         elif target.name == "Codex":
             note = (
                 "Restart Codex so it picks up the new .agents/skills/ directory. The "
                 "10xGraph block in AGENTS.md tells Codex to load the skill first."
+            )
+        elif target.name == "Standard":
+            note = (
+                "Agents that follow the open standard (Codex, Antigravity, Gemini CLI and "
+                "others) read AGENTS.md and .agents/skills/. Restart your agent so it picks "
+                "up the skill."
             )
         else:  # GitHub Copilot
             note = (
@@ -658,7 +722,7 @@ class SkillsCommand(BaseCommand):
         if key in _AGENT_LOOKUP:
             return _AGENT_LOOKUP[key]
 
-        valid = "Codex, Claude, GitHub, or 1, 2, 3"
+        valid = "Codex, Claude, GitHub, Standard, or 1, 2, 3, 4"
         raise ValidationError(f"Invalid agent '{value}'. Choose {valid}.", field="agent")
 
     def _templates_root(self) -> Path:

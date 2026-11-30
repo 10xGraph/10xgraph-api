@@ -21,21 +21,20 @@ agentflow = tenxgraph_api.cli.main:legacy_main   # deprecated alias, removed in 
 
 `10xgraph init`
 
-- Scaffolds `10xgraph.json`, `graph/agent.py` and `.env.example`, and suggests `10xgraph skills` as a next step.
-- Asks three questions: agent name, template (quick-start or production) and AI provider (Google, OpenAI, Anthropic). Nothing else is asked.
-- Before writing, it checks which files already exist. At a terminal it asks before overwriting them; without one it stops before writing anything and names them, so pass `--force`.
-- Quick-start writes a minimal `10xgraph.json` (no `cache_store`: in-memory, no rate limit, no token revocation).
-- Production writes the recommended setup without asking: `"auth": {"method": "jwt"}` (default roles: all permissions except `admin:*` and `tools:*`, reach `own`; add `auth.roles` to narrow or to grant tools), and `"cache_store": {"type": "redis", "rate_limit": {...100 requests / 60 s by user, "fail_open": false...}, "token_revocation": true}` (no `url`, so it reads `REDIS_URL`). WebSocket and AG-UI stay off.
-- The summary table shows what was written; the next steps point to `10xgraph config` for WebSocket, AG-UI, ID generator, thread naming and every other setting.
-- Options (overrides for scripts): `--path/-p`, `--force/-f`, `--name`, `--template` (quick-start|production), `--provider` (google|openai|anthropic), `--auth` (none|jwt|custom), `--cache-store` (memory|redis), `--rate-limit/--no-rate-limit`, `--token-revocation/--no-token-revocation` (ignored with `--auth none`), `--websocket/--no-websocket` (default off), `--yes/-y`, `--non-interactive`, `--dry-run`.
-- Production adds `pyproject.toml` (dependencies follow the answers, e.g. `10xgraph[openai]`, `10xgraph-api[jwt,redis,websocket]`), `.pre-commit-config.yaml`, `tests/` and `evals/`.
+- Scaffolds a project. `--mode quick` (the default) writes `10xgraph.json`, `graph/agent.py`, `.env.example` and `requirements.txt`. `--mode full` (alias `--template production`) writes the production layout: `graph/` (agent, state, prompts, tools, validators), `pyproject.toml`, `.pre-commit-config.yaml`, and `auth/`, `worker/`, `tests/`, `evals/` only when that feature is on.
+- Both modes write `AGENTS.md` with the 10xGraph rules block (between `<!-- 10xgraph:start -->` and `<!-- 10xgraph:end -->`) and `CLAUDE.md` with the single line `@AGENTS.md`. An existing `CLAUDE.md` is left untouched.
+- Interactive: asks the mode, the agent name and the AI provider, and in full mode storage, auth and worker, then the coding assistant. Before writing it checks which files exist; at a terminal it asks before overwriting, without one it stops and names them, so pass `--force`.
+- Full mode writes the recommended setup without asking: `"auth": {"method": "jwt"}`, `cache_store` with `rate_limit` (100 per 60 s, by user, `fail_open` false) and `token_revocation`, `audit` on, `thread_name_generator` `first_message`, and the `injectq` key. The cache store type follows `--storage` (redis for postgres, forced to redis when a worker is chosen).
+- Options: `--path/-p`, `--force/-f`, `--name`, `--mode` (quick|full), `--template` (quick-start|production), `--provider` (google|openai|anthropic), `--websocket/--no-websocket` (default off), `--skills` (claude|codex|github|standard|none). Full mode only: `--auth` (none|jwt|custom), `--storage` (memory|sqlite|postgres|postgres-memory; the default is memory, so pass `postgres` for a real project), `--cache-store` (memory|redis), `--rate-limit/--no-rate-limit`, `--token-revocation/--no-token-revocation`, `--evals/--no-evals`, `--tests/--no-tests`, `--ag-ui/--no-ag-ui`, `--otel/--no-otel`, `--worker` (none|redis|rabbitmq|kafka). Also `--yes/-y`, `--non-interactive`, `--dry-run`.
+- `--skills` installs the 10xGraph skill for one assistant (`.claude/skills/10xgraph`, `.agents/skills/10xgraph` for codex or standard, or `.github/skills/10xgraph`) and puts the rules block in that assistant's instruction file. With `--non-interactive` the default is `none`, so coding agents should always pass it. `--dry-run` lists the files without writing.
+- Typical agent command: `10xgraph init --mode full --name <name> --provider google --auth jwt --storage postgres --worker none --skills claude --yes --non-interactive`.
 
 `10xgraph dev`
 
-- Starts the local development server (Uvicorn, reload on) for a compiled graph and opens the hosted playground when it is ready.
+- Starts the local development server (reload on) for a compiled graph and opens the hosted playground when it is ready.
 - Options include `--config/-c`, `--host/-H`, `--port/-p`, `--reload/--no-reload`, `--open/--no-open`, `--verbose/-v`, and `--quiet/-q`.
 - Defaults are config `10xgraph.json`, host `127.0.0.1`, port `8000`, reload on, playground opened. `--no-open` serves only.
-- There is no `10xgraph api` or `10xgraph play`; both were replaced by `dev`. Production runs Gunicorn in the image from `10xgraph build`.
+- There is no `10xgraph api` or `10xgraph play`; both were replaced by `dev`. Deploy with the image from `10xgraph build` (Gunicorn, or one Uvicorn process with `--k8s`); never run `uvicorn` yourself for the agent server.
 
 `10xgraph build`
 
@@ -47,13 +46,14 @@ agentflow = tenxgraph_api.cli.main:legacy_main   # deprecated alias, removed in 
 `10xgraph skills`
 
 - Installs the bundled 10xGraph skill (an Agent Skills spec folder: `SKILL.md` + `references/`) into an agent-specific project directory. Every agent gets the same folder; paths inside it are relative to the skill directory.
-- Prompts for the target agent when `--agent` is omitted:
+- Prompts for the target agent when `--agent` is omitted (`10xgraph init --skills` runs the same install):
   - `1` / `codex`: `.agents/skills/10xgraph`
   - `2` / `claude`: `.claude/skills/10xgraph`
   - `3` / `github`: `.github/instructions/10xgraph.instructions.md` and `.github/skills/10xgraph`
+  - `4` / `standard`: the same files as `codex` (`.agents/skills/10xgraph` and `AGENTS.md`), for any agent that follows the open standard (Codex, Antigravity, Gemini CLI and others); `--all` installs it once, through `codex`
 - Options include `--agent/-a`, `--path/-p`, `--force/-f`, `--all`, `--list/-l`, `--verbose/-v`, and `--quiet/-q`.
 - `--validate PATH` (repeatable) checks a skill directory, or a folder of skill directories, against the Agent Skills specification (https://agentskills.io/specification) and exits non-zero on errors. Nothing is installed.
-- Source templates: https://github.com/10xGraph/10xgraph-api/tree/main/tenxgraph_api/cli/templates/skills
+- The rules block goes into `CLAUDE.md` (or into `AGENTS.md` when `CLAUDE.md` is the line `@AGENTS.md`), `AGENTS.md` for Codex and standard, and `.github/instructions/10xgraph.instructions.md` for GitHub Copilot. Text outside the markers is kept.
 
 `10xgraph eval [TARGET]`
 

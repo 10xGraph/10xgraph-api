@@ -84,7 +84,7 @@ Common status expectations:
 - Use `success_response` helpers for consistent envelopes.
 - Preserve SSE format for streaming responses.
 - Sanitize error logs and avoid exposing secrets in details.
-- Add Swagger response metadata for new routes.
+- The route set is fixed: custom endpoints are not supported. Use an existing route (a tool, `/v1/tasks`, the store or file routes) if one fits.
 
 ## Source Map
 

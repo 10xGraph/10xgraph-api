@@ -1,6 +1,6 @@
 from tenxgraph.utils.callbacks import CallbackManager
 
-from .lifecyle import AgentLifecycleHook
+from .lifecycle import AgentLifecycleHook
 from .validators import prompt_validator
 
 

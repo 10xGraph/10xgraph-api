@@ -15,11 +15,36 @@ _EXTRAS = (
 )
 
 
+SKILLS_AGENTS = ("claude", "codex", "github", "standard", "none")
+
+
+def _ask_skills(prompts: PromptService) -> str | None:
+    return prompts.select(
+        "Which coding assistant do you use?",
+        [
+            Choice("claude", "Claude Code", "Installs the 10xGraph skill in .claude/skills"),
+            Choice("codex", "Codex", "Installs the 10xGraph skill in .agents/skills"),
+            Choice("github", "GitHub Copilot", "Installs the 10xGraph skill in .github/skills"),
+            Choice(
+                "standard",
+                "Other agents (open standard: AGENTS.md + .agents/skills)",
+                "Installs the 10xGraph skill in .agents/skills",
+            ),
+            Choice("none", "None", "Only AGENTS.md and CLAUDE.md"),
+        ],
+        default="standard",
+    )
+
+
 def ask_questions(  # noqa: PLR0911
-    prompts: PromptService, validate_name: Callable[[str], bool | str], default_provider: str
+    prompts: PromptService,
+    validate_name: Callable[[str], bool | str],
+    default_provider: str,
+    ask_skills: bool = True,
 ) -> dict[str, Any] | None:
     """Ask the init questions. Returns the answers as ``build_context`` arguments, or None
-    when the user cancels."""
+    when the user cancels. ``ask_skills=False`` (the ``--skills`` flag was given) leaves out the
+    coding-assistant question and the ``skills`` key."""
     mode = prompts.select(
         "Which setup?",
         [
@@ -49,7 +74,10 @@ def ask_questions(  # noqa: PLR0911
 
     answers: dict[str, Any] = {"mode": mode, "agent_name": agent_name, "provider": provider}
     if mode == "quick":
-        return answers
+        if not ask_skills:
+            return answers
+        skills = _ask_skills(prompts)
+        return None if skills is None else {**answers, "skills": skills}
 
     storage = prompts.select(
         "Where should state be stored?",
@@ -97,8 +125,16 @@ def ask_questions(  # noqa: PLR0911
     if extras is None:
         return None
 
+    skills_answer: dict[str, Any] = {}
+    if ask_skills:
+        skills = _ask_skills(prompts)
+        if skills is None:
+            return None
+        skills_answer = {"skills": skills}
+
     return {
         **answers,
+        **skills_answer,
         "storage": storage,
         "auth": "none" if auth == "open" else auth,
         "worker": worker,

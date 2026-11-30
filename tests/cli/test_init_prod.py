@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 from pathlib import Path
 
+import pytest
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 
@@ -173,9 +174,15 @@ def _run_prompts(monkeypatch, answers=None):
 _FULL = {"Which setup?": "full"}
 
 
-def test_interactive_quick_asks_three_questions(monkeypatch) -> None:
+def test_interactive_quick_asks_four_questions(monkeypatch) -> None:
     context, scripted, _ = _run_prompts(monkeypatch)
-    assert scripted.asked == ["Which setup?", "What is your agent name?", "Which AI provider?"]
+    assert scripted.asked == [
+        "Which setup?",
+        "What is your agent name?",
+        "Which AI provider?",
+        "Which coding assistant do you use?",
+    ]
+    assert context is not None and context["skills"] == "standard"
     assert context is not None and context["setup_type"] == "quick_start"
     assert context["storage"] is None and context["cache_store"] is None
     assert context["rate_limit"] is False and context["auth"] == "none"
@@ -183,7 +190,29 @@ def test_interactive_quick_asks_three_questions(monkeypatch) -> None:
     assert "cache_store" not in build_config(context, False)
 
 
-def test_interactive_full_asks_four_more_questions(monkeypatch) -> None:
+def _run_prompts_with_flag(monkeypatch, answers=None):
+    output = io.StringIO()
+    formatter = OutputFormatter(stream=output)
+    scripted = _Scripted(answers)
+    monkeypatch.setattr(formatter, "prompts", lambda: scripted)
+    command = InitCommand(output=formatter)
+    command._skills_given = True
+    return command._prompt_user(), scripted
+
+
+def test_skills_flag_skips_the_assistant_question_in_quick(monkeypatch) -> None:
+    context, scripted = _run_prompts_with_flag(monkeypatch)
+    assert "Which coding assistant do you use?" not in scripted.asked
+    assert context is not None and "skills" not in context
+
+
+def test_skills_flag_skips_the_assistant_question_in_full(monkeypatch) -> None:
+    context, scripted = _run_prompts_with_flag(monkeypatch, _FULL)
+    assert scripted.asked[-1] == "Which extras?"
+    assert context is not None and "skills" not in context
+
+
+def test_interactive_full_asks_the_assistant_last(monkeypatch) -> None:
     context, scripted, _ = _run_prompts(monkeypatch, _FULL)
     assert scripted.asked == [
         "Which setup?",
@@ -193,6 +222,7 @@ def test_interactive_full_asks_four_more_questions(monkeypatch) -> None:
         "How should the API be secured?",
         "Background tasks?",
         "Which extras?",
+        "Which coding assistant do you use?",
     ]
     assert context is not None
     assert context["setup_type"] == "production"
@@ -307,3 +337,92 @@ def test_summary_shows_the_audit_log(monkeypatch) -> None:
     stream = io.StringIO()
     InitCommand(output=OutputFormatter(stream=stream))._print_summary(context)
     assert "Audit log" in stream.getvalue()
+
+
+def _full_project(tmp_path: Path, **options) -> Path:
+    target = tmp_path / "proj"
+    command = InitCommand(OutputFormatter(stream=io.StringIO()))
+    assert (
+        command.execute(
+            path=str(target), agent_name="Proj", mode="full", non_interactive=True, **options
+        )
+        == 0
+    )
+    return target
+
+
+def test_full_project_layout_has_prompts_and_lifecycle_and_no_services(tmp_path: Path) -> None:
+    target = _full_project(tmp_path)
+    assert (target / "graph" / "prompts.py").is_file()
+    assert (target / "graph" / "validators" / "lifecycle.py").is_file()
+    assert not (target / "graph" / "validators" / "lifecyle.py").exists()
+    assert not (target / "services").exists()
+    assert not (target / "graph" / "services").exists()
+    assert "WEB_CONCURRENCY=" in (target / ".env.example").read_text()
+    agent = (target / "graph" / "agent.py").read_text()
+    assert "from graph.prompts import" in agent
+    assert "You are a helpful assistant" not in agent
+    assert "extra_messages=[Message.text_message(DATE_MESSAGE)]" in agent
+
+
+def test_prompts_module_keeps_the_location_placeholder_and_date(tmp_path: Path) -> None:
+    import re
+
+    target = _full_project(tmp_path)
+    text = (target / "graph" / "prompts.py").read_text()
+    namespace: dict = {}
+    exec(compile(text, "prompts.py", "exec"), namespace)  # noqa: S102 - our own template
+    assert "{user_location}" in namespace["SYSTEM_PROMPT"]
+    assert re.fullmatch(r"Today Date is \d{4}-\d{2}-\d{2}", namespace["DATE_MESSAGE"])
+
+
+@pytest.mark.parametrize(
+    ("storage", "checkpointer_pool", "store_pool"),
+    [
+        ("memory", False, False),
+        ("sqlite", False, False),
+        ("postgres", True, False),
+        ("postgres-memory", True, True),
+    ],
+)
+def test_pool_config_only_appears_for_postgres(
+    tmp_path: Path, storage: str, checkpointer_pool: bool, store_pool: bool
+) -> None:
+    agent = (_full_project(tmp_path, storage=storage) / "graph" / "agent.py").read_text()
+    assert ('"max_size": 10' in agent) is checkpointer_pool
+    assert ('"max_size": 5' in agent) is store_pool
+    assert ("pool_config=" in agent) is checkpointer_pool
+    assert "pg_pool=" not in agent and "pool=" not in agent.replace("pool_config=", "")
+
+
+@pytest.mark.parametrize("storage", ["memory", "sqlite", "postgres", "postgres-memory"])
+def test_generated_agent_is_valid_python_and_env_has_web_concurrency(
+    tmp_path: Path, storage: str
+) -> None:
+    import ast
+
+    target = _full_project(tmp_path, storage=storage)
+    for name in ("agent.py", "prompts.py", "validators/manager.py", "validators/lifecycle.py"):
+        ast.parse((target / "graph" / name).read_text())
+    assert "WEB_CONCURRENCY=" in (target / ".env.example").read_text()
+
+
+def test_skills_question_choices_and_default() -> None:
+    from tenxgraph_api.cli.commands.init_prompts import _ask_skills
+
+    seen: dict = {}
+
+    class _Spy:
+        def select(self, message, choices, default=None, **_kwargs):
+            seen["choices"] = [(c.value, c.title) for c in choices]
+            seen["default"] = default
+            return default
+
+    assert _ask_skills(_Spy()) == "standard"  # type: ignore[arg-type]
+    assert seen["choices"] == [
+        ("claude", "Claude Code"),
+        ("codex", "Codex"),
+        ("github", "GitHub Copilot"),
+        ("standard", "Other agents (open standard: AGENTS.md + .agents/skills)"),
+        ("none", "None"),
+    ]

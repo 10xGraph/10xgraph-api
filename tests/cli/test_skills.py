@@ -73,14 +73,14 @@ def cmd(out: _CapturingOutput) -> SkillsCommand:
 # --- agent normalisation -------------------------------------------------
 
 
-def test_list_flag_prints_all_three_agents(cmd: SkillsCommand, out: _CapturingOutput) -> None:
+def test_list_flag_prints_every_agent(cmd: SkillsCommand, out: _CapturingOutput) -> None:
     exit_code = cmd.execute(list_agents=True)
     assert exit_code == 0
     assert out.tables, "expected --list to print a table"
     headers, rows = out.tables[0]
     assert "Agent" in headers
     names = {row[0] for row in rows}
-    assert names == {"Codex", "Claude", "GitHub"}
+    assert names == {"Codex", "Claude", "GitHub", "Standard"}
 
 
 def test_invalid_agent_name_is_rejected(cmd: SkillsCommand, out: _CapturingOutput) -> None:
@@ -542,7 +542,7 @@ def test_existing_block_is_replaced_and_surroundings_kept(
     after = (tmp_path / "CLAUDE.md").read_bytes().decode()
     assert after.startswith(head) and after.endswith(tail)
     assert "old 10xGraph text" not in after
-    assert "load the `10xgraph` skill" in _block_of(after)
+    assert "load the 10xGraph skill (.claude/skills/10xgraph)" in _block_of(after)
     assert after.count(_START) == 1
 
 
@@ -620,3 +620,91 @@ def test_list_shows_block_files(cmd: SkillsCommand, out: _CapturingOutput) -> No
     assert by_name["Claude"][1] == "folder+block" and "CLAUDE.md" in by_name["Claude"][2]
     assert by_name["Codex"][1] == "folder+block" and "AGENTS.md" in by_name["Codex"][2]
     assert by_name["GitHub"][1] == "file+folder"
+
+
+# --- AGENTS.md import, Project setup, Copilot file ---------------------------------------
+
+
+def test_claude_with_agents_import_updates_agents_md_and_leaves_claude_md(
+    cmd: SkillsCommand, tmp_path: Path
+) -> None:
+    (tmp_path / "CLAUDE.md").write_bytes(b"@AGENTS.md\n")
+    (tmp_path / "AGENTS.md").write_bytes(b"# Mine\n")
+
+    assert cmd.execute(agent="claude", path=str(tmp_path)) == 0
+
+    assert (tmp_path / "CLAUDE.md").read_bytes() == b"@AGENTS.md\n"
+    text = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+    assert text.startswith("# Mine\n") and _START in text
+    assert ".claude/skills/10xgraph" in text
+
+
+def test_claude_without_exact_import_line_keeps_writing_claude_md(
+    cmd: SkillsCommand, tmp_path: Path
+) -> None:
+    (tmp_path / "CLAUDE.md").write_bytes(b"see @AGENTS.md for more\n")
+    assert cmd.execute(agent="claude", path=str(tmp_path)) == 0
+    assert _START in (tmp_path / "CLAUDE.md").read_text(encoding="utf-8")
+    assert not (tmp_path / "AGENTS.md").exists()
+
+
+def test_skills_keeps_a_project_setup_section_after_the_end_marker(
+    cmd: SkillsCommand, tmp_path: Path
+) -> None:
+    tail = "\n\n## Project setup\n\n- Agent: ReactAgent\n"
+    (tmp_path / "AGENTS.md").write_bytes(f"# Top\n\n{_START}\nold\n{_END}{tail}".encode())
+
+    assert cmd.execute(agent="codex", path=str(tmp_path)) == 0
+    assert cmd.execute(agent="codex", path=str(tmp_path), force=True) == 0
+
+    after = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+    assert after.startswith("# Top\n\n") and after.endswith(tail)
+    assert "old\n" not in after and after.count(_START) == 1
+
+
+def test_copilot_file_is_the_block_body_with_frontmatter(
+    cmd: SkillsCommand, tmp_path: Path
+) -> None:
+    from tenxgraph_api.cli.commands.skills import block_body
+
+    assert cmd.execute(agent="github", path=str(tmp_path)) == 0
+    text = (tmp_path / ".github" / "instructions" / "10xgraph.instructions.md").read_text("utf-8")
+    assert text == '---\napplyTo: "**"\n---\n\n' + block_body(".github/skills/10xgraph") + "\n"
+
+
+# --- standard target -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("agent", ["standard", "4"])
+def test_install_standard_writes_agents_skill_and_block(
+    cmd: SkillsCommand, out: _CapturingOutput, tmp_path: Path, agent: str
+) -> None:
+    assert cmd.execute(agent=agent, path=str(tmp_path)) == 0
+    assert (tmp_path / ".agents" / "skills" / "10xgraph" / "SKILL.md").is_file()
+    text = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+    assert ".agents/skills/10xgraph" in text and ".claude/" not in text
+    assert not (tmp_path / "CLAUDE.md").exists()
+    assert any("open standard" in w for w in out.warnings)
+
+
+def test_standard_installs_the_same_files_as_codex(cmd: SkillsCommand, tmp_path: Path) -> None:
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    assert cmd.execute(agent="codex", path=str(a)) == 0
+    assert cmd.execute(agent="standard", path=str(b)) == 0
+
+    def files(root: Path) -> list[str]:
+        return sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
+
+    assert files(a) == files(b)
+    assert (a / "AGENTS.md").read_bytes() == (b / "AGENTS.md").read_bytes()
+
+
+def test_all_installs_each_file_once(
+    cmd: SkillsCommand, out: _CapturingOutput, tmp_path: Path
+) -> None:
+    assert cmd.execute(all_agents=True, path=str(tmp_path)) == 0
+    text = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+    assert text.count("10xgraph:start") == 1
+    assert not any("already installed" in w for w in out.warnings)

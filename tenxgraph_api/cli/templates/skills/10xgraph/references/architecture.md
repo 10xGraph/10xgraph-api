@@ -72,7 +72,7 @@ Identical through authentication and state loading. The difference: the graph se
 ## Design rules
 
 - Compile graphs once at startup for API serving.
-- Keep graph code storage-agnostic; wire checkpointer/store/media/dependencies through compile arguments, `InjectQ`, or `10xgraph.json`.
+- Keep graph code storage-agnostic; pass the checkpointer, store and media store to `compile(...)`, bind services in `InjectQ`; `10xgraph.json` points at the `store` and the `injectq` container (it has no `checkpointer` key: the server refuses to boot with one).
 - Treat `thread_id` as the continuity key for conversation state.
 - Treat long-term memory store records as cross-thread knowledge, not thread history.
 - Keep auth and request permissions in API middleware/routers, not inside graph nodes.

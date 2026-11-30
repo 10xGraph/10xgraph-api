@@ -340,7 +340,7 @@ def test_next_steps_point_to_config_for_every_mode(tmp_path: Path) -> None:
 
 # --- AGENTS.md ---------------------------------------------------------------------------
 
-_SKILL_URL = "https://10xgraph.com/skill.md"
+_SKILL_URL = "https://10xgraph.com/llms.txt"
 
 
 def _init(target: Path, **kwargs) -> int:
@@ -360,19 +360,80 @@ def test_init_writes_agents_md_inside_the_skills_markers(tmp_path: Path, mode: s
     assert content.startswith(BLOCK_START)
     assert content.rstrip().endswith(BLOCK_END)
     assert _SKILL_URL.encode() in content
-    assert b"##[" not in content
+    assert b"{skill_path}" not in content
+    assert b"10xgraph skills --agent" in content  # no skill yet: the install hint
+    assert (tmp_path / "CLAUDE.md").read_text(encoding="utf-8") == "@AGENTS.md\n"
 
 
-def test_full_agents_md_lists_tests_and_evals_only_when_generated(tmp_path: Path) -> None:
-    assert _init(tmp_path / "with", mode="full") == 0
-    text = (tmp_path / "with" / "AGENTS.md").read_text(encoding="utf-8")
-    assert "`tests/`" in text and "`evals/`" in text
-    assert "`requirements.txt`" not in text
+@pytest.mark.parametrize("force", [False, True])
+def test_init_never_overwrites_an_existing_claude_md(tmp_path: Path, force: bool) -> None:
+    claude_md = tmp_path / "CLAUDE.md"
+    claude_md.write_text("my own rules\n", encoding="utf-8")
 
-    assert _init(tmp_path / "without", mode="full", tests=False, evals=False) == 0
-    text = (tmp_path / "without" / "AGENTS.md").read_text(encoding="utf-8")
-    assert "`tests/`" not in text and "`evals/`" not in text
-    assert "`pyproject.toml`" in text
+    assert _init(tmp_path, mode="quick", force=force) == 0
+
+    assert claude_md.read_text(encoding="utf-8") == "my own rules\n"
+    assert (tmp_path / "AGENTS.md").exists()
+
+
+def test_dry_run_writes_neither_agents_md_nor_claude_md(tmp_path: Path) -> None:
+    stream = io.StringIO()
+    result = InitCommand(OutputFormatter(stream=stream)).execute(
+        path=str(tmp_path / "p"),
+        agent_name="Agent",
+        non_interactive=True,
+        dry_run=True,
+        skills="claude",
+    )
+    assert result == 0
+    assert not (tmp_path / "p").exists()
+    assert "AGENTS.md" in stream.getvalue() and "CLAUDE.md" in stream.getvalue()
+    assert "Would install the 10xGraph skill for claude" in stream.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("agent", "skill_dir"),
+    [
+        ("claude", ".claude"),
+        ("codex", ".agents"),
+        ("github", ".github"),
+        ("standard", ".agents"),
+    ],
+)
+def test_skills_flag_installs_the_skill_and_block(
+    tmp_path: Path, agent: str, skill_dir: str
+) -> None:
+    assert _init(tmp_path, mode="quick", skills=agent) == 0
+
+    assert (tmp_path / skill_dir / "skills" / "10xgraph" / "SKILL.md").is_file()
+    if agent == "github":
+        text = (tmp_path / ".github/instructions/10xgraph.instructions.md").read_text("utf-8")
+    else:
+        # Claude Code reads AGENTS.md through CLAUDE.md's @AGENTS.md line, so the block stays there.
+        text = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+        assert (tmp_path / "CLAUDE.md").read_text(encoding="utf-8") == "@AGENTS.md\n"
+    assert f"{skill_dir}/skills/10xgraph" in text
+    assert "10xgraph skills --agent" not in text
+
+
+def test_skills_none_and_default_install_nothing(tmp_path: Path) -> None:
+    assert _init(tmp_path / "a", mode="quick", skills="none") == 0
+    assert _init(tmp_path / "b", mode="quick") == 0
+    for name in ("a", "b"):
+        root = tmp_path / name
+        assert not (root / ".claude").exists()
+        assert not (root / ".agents").exists()
+        assert not (root / ".github").exists()
+
+
+def test_invalid_skills_value_is_an_error(tmp_path: Path) -> None:
+    stream = io.StringIO()
+    result = InitCommand(OutputFormatter(stream=stream)).execute(
+        path=str(tmp_path / "p"), agent_name="Agent", non_interactive=True, skills="cursor"
+    )
+    assert result != 0
+    assert "skills" in stream.getvalue()
+    assert not (tmp_path / "p").exists()
 
 
 def test_skills_replaces_the_init_block_and_keeps_user_text(tmp_path: Path) -> None:
@@ -391,7 +452,7 @@ def test_skills_replaces_the_init_block_and_keeps_user_text(tmp_path: Path) -> N
     assert content.endswith(b"\nKeep this line.\n")
     assert content.count(BLOCK_START) == 1
     assert content.count(BLOCK_END) == 1
-    assert _SKILL_URL.encode() not in content
+    assert b"10xgraph skills --agent" not in content
     assert b".agents/skills/10xgraph" in content
 
 

@@ -22,7 +22,8 @@ from tenxgraph_api.cli.commands.init_context import (
 from tenxgraph_api.cli.commands.init_context import (
     template_vars as _template_vars,
 )
-from tenxgraph_api.cli.commands.init_prompts import ask_questions
+from tenxgraph_api.cli.commands.init_prompts import SKILLS_AGENTS, ask_questions
+from tenxgraph_api.cli.commands.skills import CLAUDE_IMPORT, SkillsCommand, render_block
 from tenxgraph_api.cli.exceptions import FileOperationError, ValidationError
 from tenxgraph_api.cli.templates.defaults import (
     GITIGNORE_SECRET_PATTERNS,
@@ -38,6 +39,8 @@ _OPTIONAL_DIRS = ("evals", "tests")
 _WORKER_DIR = "worker"
 _MAX_NAMES = 5
 _CONFIG_HINT = "10xgraph config for more settings."
+_AGENTS_MD = "AGENTS.md"
+_CLAUDE_MD = "CLAUDE.md"
 
 
 def _escape_agent_name(name: str, filename: str) -> str:
@@ -64,6 +67,8 @@ def _agent_name_problem(value: str) -> bool | str:
 class InitCommand(BaseCommand):
     """Command to initialize a new agent project interactively."""
 
+    _skills_given = False  # True when --skills was passed: the question is skipped
+
     def execute(  # noqa: PLR0913
         self,
         path: str = ".",
@@ -86,9 +91,15 @@ class InitCommand(BaseCommand):
         yes: bool = False,
         non_interactive: bool = False,
         dry_run: bool = False,
+        skills: str | None = None,
         **kwargs: Any,
     ) -> int:
         try:
+            if skills is not None and skills.strip().lower() not in SKILLS_AGENTS:
+                raise ValidationError(
+                    f"Invalid skills '{skills}'. Choose {', '.join(SKILLS_AGENTS)}.",
+                    field="skills",
+                )
             self.output.command_header(
                 "init", "Create a new 10xGraph agent project", color="magenta"
             )
@@ -114,10 +125,13 @@ class InitCommand(BaseCommand):
                     worker=worker,
                 )
             else:
+                self._skills_given = skills is not None
                 context = self._prompt_user()
             if context is None:
                 self.output.info("Cancelled.", emoji=False)
                 return 0
+            # The flag wins over the question; non-interactive runs default to none.
+            skills_agent = (skills or context.get("skills") or "none").strip().lower()
 
             self._print_summary(context)
 
@@ -135,10 +149,7 @@ class InitCommand(BaseCommand):
             existing = [name for name in planned if (base_path / name).exists()]
 
             if dry_run:
-                shown = [f"{name} (exists)" if name in existing else name for name in planned]
-                shown.append(".gitignore")
-                self.output.print_list(shown, title="Files that would be created", bullet="→")
-                self.output.info("Dry run complete; no files were written.", emoji=False)
+                self._print_dry_run(base_path, planned, existing, skills_agent)
                 return 0
 
             if existing and not force:
@@ -171,6 +182,7 @@ class InitCommand(BaseCommand):
                         on_file=step.detail,
                     )
                     step.detail(f"{len(created)} files from the {template_dir.name} template")
+                    step.detail(self._write_agent_files(base_path, force=force))
                     step.detail(self._write_gitignore(base_path))
 
                 with timeline.step("config") as step:
@@ -185,14 +197,35 @@ class InitCommand(BaseCommand):
                     )
                     step.detail(str(config_path))
 
-            self._print_completion(context, base_path, is_prod)
+            skills_code = 0
+            if skills_agent != "none":
+                skills_code = SkillsCommand(self.output).execute(
+                    agent=skills_agent, path=str(base_path), force=force
+                )
 
-            return 0
+            self._print_completion(context, base_path, is_prod, skills_agent)
+
+            return skills_code
 
         except (FileOperationError, ValidationError) as e:
             return self.handle_error(e)
         except Exception as e:
             return self.handle_error(FileOperationError(f"Failed to initialize project: {e}"))
+
+    def _print_dry_run(
+        self, base_path: Path, planned: list[str], existing: list[str], skills_agent: str
+    ) -> None:
+        shown = [f"{name} (exists)" if name in existing else name for name in planned]
+        claude_note = " (exists, kept)" if self._has_claude_md(base_path) else ""
+        shown += [_CLAUDE_MD + claude_note, ".gitignore"]
+        self.output.print_list(shown, title="Files that would be created", bullet="→")
+        if skills_agent != "none":
+            self.output.info(
+                f"Would install the 10xGraph skill for {skills_agent} "
+                f"(10xgraph skills --agent {skills_agent}).",
+                emoji=False,
+            )
+        self.output.info("Dry run complete; no files were written.", emoji=False)
 
     def _non_interactive_context(self, **options: Any) -> dict[str, Any]:
         """Resolve a complete, reproducible scaffold recipe without prompting."""
@@ -211,12 +244,18 @@ class InitCommand(BaseCommand):
                 "with --name/--mode for a reproducible recipe."
             ),
         )
-        answers = ask_questions(prompts, _agent_name_problem, DEFAULT_PROVIDER)
+        answers = ask_questions(
+            prompts, _agent_name_problem, DEFAULT_PROVIDER, ask_skills=not self._skills_given
+        )
         if answers is None:
             return None
-        return self._non_interactive_context(path=".", **answers)
+        skills = answers.pop("skills", None)
+        context = self._non_interactive_context(path=".", **answers)
+        return context if skills is None else {**context, "skills": skills}
 
-    def _print_completion(self, context: dict, base_path: Path, is_prod: bool) -> None:
+    def _print_completion(
+        self, context: dict, base_path: Path, is_prod: bool, skills_agent: str = "none"
+    ) -> None:
         provider_info = PROVIDERS[context.get("provider", DEFAULT_PROVIDER)]
         storage = context.get("storage") or "memory"
         key_step = f"Copy .env.example to .env and set {provider_info['api_key_env']}"
@@ -268,11 +307,18 @@ class InitCommand(BaseCommand):
         )
         if before_production:
             self.output.print_list(before_production, title="Before production", bullet="→")
-        self.output.info(
-            "AGENTS.md points coding agents to the 10xGraph docs; "
-            "10xgraph skills installs the full skill.",
-            emoji=False,
-        )
+        if skills_agent == "none":
+            note = (
+                "AGENTS.md carries the 10xGraph rules for coding agents and CLAUDE.md points "
+                "Claude Code to it; 10xgraph skills --agent <claude|codex|github|standard> "
+                "installs the full skill."
+            )
+        else:
+            note = (
+                "AGENTS.md and CLAUDE.md carry the 10xGraph rules for coding agents; the "
+                f"10xGraph skill is installed for {skills_agent}."
+            )
+        self.output.info(note, emoji=False)
 
     def _print_summary(self, context: dict) -> None:
         is_prod = context["setup_type"] == "production"
@@ -341,7 +387,25 @@ class InitCommand(BaseCommand):
         ]
         if "10xgraph.json" not in planned:
             planned.append("10xgraph.json")
+        planned.append(_AGENTS_MD)
         return planned
+
+    @staticmethod
+    def _has_claude_md(base_path: Path) -> bool:
+        path = base_path / _CLAUDE_MD
+        return path.exists() or path.is_symlink()
+
+    def _write_agent_files(self, base_path: Path, *, force: bool) -> str:
+        """Write AGENTS.md (the rules block) and, if absent, a CLAUDE.md that imports it.
+
+        An existing CLAUDE.md is the developer's own and is never replaced, even with --force.
+        """
+        block = render_block().decode("utf-8") + "\n"
+        self._write_file(base_path / _AGENTS_MD, block, force=force)
+        if self._has_claude_md(base_path):
+            return f"{_AGENTS_MD}; {_CLAUDE_MD} already exists, kept"
+        self._write_file(base_path / _CLAUDE_MD, CLAUDE_IMPORT + "\n", force=False)
+        return f"{_AGENTS_MD} and {_CLAUDE_MD}"
 
     def _agree_to_overwrite(self, existing: list[str], interactive: bool) -> bool:
         """Ask before replacing existing files; without a terminal, stop before any write."""

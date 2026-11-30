@@ -27,6 +27,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- `10xgraph init --skills claude|codex|github|standard|none` installs the 10xGraph skill during init. The flag wins over the interactive question, which is then skipped. The question is asked last otherwise and defaults to `standard`; non-interactive stays `none`.
+- `10xgraph skills --agent standard` (menu number 4) installs the skill and rules for agents that follow the open standard (Codex, Antigravity, Gemini CLI and others): `.agents/skills/10xgraph` and the `AGENTS.md` block, the same files as `codex`. `--all` installs them once.
+- A `performance-and-tuning` reference in the 10xGraph skill.
+
+### Changed
+
+- `10xgraph init` writes `AGENTS.md` with the full rules block and `CLAUDE.md` with the line `@AGENTS.md` (an existing `CLAUDE.md` is kept). The old `AGENTS.md` templates are gone.
+- The rules block and `SKILL.md` are rewritten: the 10xGraph way, layout, decisions, tuned defaults and what never to do.
+- The Copilot instructions file is generated from the rules block instead of a separate template.
+- `10xgraph skills --agent claude` puts the block in `AGENTS.md` when `CLAUDE.md` already has the line `@AGENTS.md`.
+- Production template: prompts in `graph/prompts.py`, `validators/lifecyle.py` renamed to `lifecycle.py`, an explicit `pool_config` and `WEB_CONCURRENCY` in `graph/agent.py` and `.env.example`, and the date sent as an extra message.
+
 ## [1.1.0rc1] - 2026-11-30
 
 ### Removed

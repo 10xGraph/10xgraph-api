@@ -142,7 +142,7 @@ const client = new TenxGraphClient({
 - No unauthenticated API mode in production unless a trusted gateway handles auth.
 - Keep `authenticate` `async def`; keep authorization out of graph business logic.
 - Sanitize logging for tokens and user payloads.
-- Add new routes to the permission registry and guard them with `RequirePermission`.
+- 10xGraph does not support custom routes in the generated server. Guard what exists with `roles` and `ToolGuard`; do not add routes.
 
 ## Source Map
 
