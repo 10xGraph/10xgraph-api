@@ -145,7 +145,7 @@ def test_realtime_models_must_be_strings():
 def test_realtime_error_text_is_generic_in_production(monkeypatch):
     import importlib
 
-    router = importlib.import_module("tenxgraph_api.src.app.routers.graph.router")
+    router = importlib.import_module("tenxgraph_api.src.app.routers.graph.ws_frames")
     error = ValueError("connect to postgres://admin:hunter2@10.0.0.5 failed")
 
     monkeypatch.setattr(

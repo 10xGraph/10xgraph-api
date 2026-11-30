@@ -60,7 +60,8 @@ async def test_ws_frame_with_a_bad_thread_id_gets_an_error_frame_and_skip():
     import json
     from unittest.mock import AsyncMock, MagicMock
 
-    graph_router = importlib.import_module("tenxgraph_api.src.app.routers.graph.router")
+    ws = importlib.import_module("tenxgraph_api.src.app.routers.graph.ws")
+    ws_frames = importlib.import_module("tenxgraph_api.src.app.routers.graph.ws_frames")
 
     frames = MagicMock()
     frames.next = AsyncMock(
@@ -71,8 +72,8 @@ async def test_ws_frame_with_a_bad_thread_id_gets_an_error_frame_and_skip():
     )
     websocket = MagicMock()
     websocket.send_text = AsyncMock()
-    skipped = await graph_router._next_ws_input(frames, websocket, 1_000_000, None)
-    assert skipped is graph_router._WS_SKIP
+    skipped = await ws._next_ws_input(frames, websocket, 1_000_000, None)
+    assert skipped is ws_frames._WS_SKIP
     assert "thread_id" in websocket.send_text.await_args.args[0]
-    ok = await graph_router._next_ws_input(frames, websocket, 1_000_000, None)
+    ok = await ws._next_ws_input(frames, websocket, 1_000_000, None)
     assert ok.config["thread_id"] == "new"
