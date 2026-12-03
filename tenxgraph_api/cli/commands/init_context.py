@@ -177,7 +177,7 @@ def build_context(  # noqa: PLR0913
             "worker": "none",
         }
 
-    resolved_storage = _choice(storage, "memory", STORAGE_PRESETS, "storage", "storage")
+    resolved_storage = _choice(storage, "postgres", STORAGE_PRESETS, "storage", "storage")
     resolved_auth = _choice(auth, "jwt", AUTH_MODES, "auth", "auth mode")
     resolved_worker = _choice(worker, "none", ("none", *WORKERS), "worker", "worker")
     resolved_cache = _choice(

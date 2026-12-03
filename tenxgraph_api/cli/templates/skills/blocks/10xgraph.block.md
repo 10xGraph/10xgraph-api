@@ -4,6 +4,8 @@ This project is built on 10xGraph (`10xgraph`, `10xgraph-api`). Use the 10xGraph
 
 Project-specific choices go in a "Project setup" section after the end marker of this block, never inside the markers: `10xgraph skills` replaces what is between them.
 
+What the framework enforces and what this app must handle (auth on, secrets, CORS, TLS, tool policy, idempotency): https://10xgraph.com/docs/production/shared-responsibility.md
+
 ### The 10xGraph way (task: way, not: what to avoid)
 
 - Start a project: `10xgraph init --mode full` with flags (not: files by hand)

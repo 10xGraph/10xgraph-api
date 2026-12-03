@@ -516,7 +516,7 @@ def init(  # noqa: PLR0913
     storage: str | None = typer.Option(
         None,
         "--storage",
-        help="Full mode storage: memory (default), sqlite, postgres, or postgres-memory.",
+        help="Full mode storage: postgres (default), postgres-memory, sqlite, or memory.",
     ),
     cache_store: str | None = typer.Option(
         None,

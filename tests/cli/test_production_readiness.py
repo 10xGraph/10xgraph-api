@@ -24,6 +24,7 @@ REDIS_RATE_LIMIT = {
     "by": "user",
 }
 READY = {
+    "audit": {"enabled": True},
     "agent": "graph.react:app",
     "auth": "jwt",
     "cache_store": {
@@ -127,6 +128,10 @@ def test_audit_reports_the_security_posture(tmp_path: Path, monkeypatch) -> None
     assert "auth-off-production" in weak.detail
     (tmp_path / "10xgraph.json").write_text(json.dumps(READY), encoding="utf-8")
     assert AuditCommand._auth_check().status == "pass"
+    assert AuditCommand._security_check().status == "pass"
+    # audit log off is reported by _audit_log_check only, never by the security check
+    no_audit = {k: v for k, v in READY.items() if k != "audit"}
+    (tmp_path / "10xgraph.json").write_text(json.dumps(no_audit), encoding="utf-8")
     assert AuditCommand._security_check().status == "pass"
 
 
@@ -242,3 +247,14 @@ def test_config_command_skips_warnings_without_a_usable_file(
     tmp_path: Path, monkeypatch, content: str | None
 ) -> None:
     assert AUTH_OFF_TEXT not in _run_config(tmp_path, monkeypatch, content)
+
+
+def test_audit_off_warns_and_enabled_does_not() -> None:
+    for audit in (None, "on", {}, {"enabled": False}, {"enabled": "true"}):
+        config = {k: v for k, v in READY.items() if k != "audit"}
+        if audit is not None:
+            config["audit"] = audit
+        issues = production_readiness_warnings(config)
+        assert _paths(issues) == ["audit.enabled"], audit
+        assert "audit log is off" in issues[0]["message"]
+    assert production_readiness_warnings({**READY, "audit": {"enabled": True}}) == []

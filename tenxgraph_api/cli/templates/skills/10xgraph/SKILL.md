@@ -354,6 +354,8 @@ Walk it with the user (`server/production-checklist`):
 - `LOG_LEVEL=INFO`; a tracing backend in `observability`
 - `10xgraph audit` passes; deploy files from `10xgraph build`; exactly one scheduler
 
+What the framework enforces versus what the app owns: `production/shared-responsibility`.
+
 ## Tuned defaults: keep them
 
 Measured overhead is 96 to 188 ms per request at the median (10 to 100 users, a ReAct agent with two AI calls and one tool call). That holds only with the defaults. Details: `references/performance-and-tuning.md`.
