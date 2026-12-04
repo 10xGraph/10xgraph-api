@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 import pytest
+from rich.text import Text
 from typer.testing import CliRunner
 
 from tenxgraph_api.cli.commands.skills import block_body
@@ -28,7 +29,8 @@ def _texts() -> dict[str, str]:
 def _help(*args: str) -> str:
     result = _runner.invoke(app, [*args, "--help"])
     assert result.exit_code == 0, f"`10xgraph {' '.join(args)} --help` failed"
-    return result.output
+    # Typer can force terminal styling in CI even when NO_COLOR is set.
+    return Text.from_ansi(result.output).plain
 
 
 def _joined(text: str) -> str:
