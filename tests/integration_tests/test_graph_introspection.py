@@ -57,27 +57,37 @@ def test_the_real_introspection_routes_need_graph_read():
     assert needed["/v1/graph/stream"] == "graph:stream"
 
 
-@pytest.mark.parametrize("core_has_conditional_edges", [True, False], ids=["new-core", "old-core"])
-def test_graph_details_serializes_conditional_edges(monkeypatch, core_has_conditional_edges):
+@pytest.mark.parametrize(
+    ("extra_fields", "expected"),
+    [
+        (
+            {"conditional_edges": [{"source": "A", "targets_known": False}]},
+            [{"source": "A", "targets_known": False}],
+        ),
+        ({}, []),
+    ],
+    ids=["new-core", "old-core"],
+)
+def test_graph_details_serializes_conditional_edges(monkeypatch, extra_fields, expected):
+    export = {
+        "info": {
+            "node_count": 2,
+            "edge_count": 1,
+            "checkpointer": True,
+            "publisher": False,
+            "store": False,
+        },
+        "nodes": [{"id": "start", "name": START}, {"id": "a", "name": "A"}],
+        "edges": [{"id": "1", "source": START, "target": "A"}],
+        **extra_fields,
+    }
     with InjectQ.test_mode():
         checkpointer = InMemoryCheckpointer()
         graph = StateGraph(AgentState())
         graph.add_node("A", lambda state: {})
         graph.set_entry_point("A")
-        if core_has_conditional_edges:
-            graph.add_conditional_edges("A", lambda state: END)
-        else:
-            graph.add_edge("A", END)
+        graph.add_edge("A", END)
         compiled = graph.compile(checkpointer=checkpointer)
-        export = compiled.generate_graph()
-
-        if core_has_conditional_edges and "conditional_edges" not in export:
-            # The API can ship before the core export change reaches its pinned version.
-            export["edges"] = [edge for edge in export["edges"] if edge["target"]]
-            export["info"]["edge_count"] = len(export["edges"])
-            export["conditional_edges"] = [{"source": "A", "targets_known": False}]
-        if not core_has_conditional_edges:
-            export.pop("conditional_edges", None)
         monkeypatch.setattr(compiled, "generate_graph", lambda: export)
 
         app = build_app(
@@ -89,7 +99,5 @@ def test_graph_details_serializes_conditional_edges(monkeypatch, core_has_condit
 
     assert response.status_code == 200, response.text
     data = response.json()["data"]
-    expected = [{"source": "A", "targets_known": False}] if core_has_conditional_edges else []
     assert data["conditional_edges"] == expected
-    expected_edges = [(START, "A")] if core_has_conditional_edges else [(START, "A"), ("A", END)]
-    assert [(edge["source"], edge["target"]) for edge in data["edges"]] == expected_edges
+    assert data["edges"] == export["edges"]
