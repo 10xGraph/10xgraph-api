@@ -165,6 +165,13 @@ class EdgeSchema(BaseModel):
     target: str = Field(..., description="Target node identifier")
 
 
+class ConditionalEdgeSchema(BaseModel):
+    """A conditional route whose destinations are not known at export time."""
+
+    source: str
+    targets_known: bool
+
+
 class RealtimeOptionsSchema(BaseModel):
     """Which /v1/graph/live init-frame options the server applies."""
 
@@ -229,6 +236,10 @@ class GraphSchema(BaseModel):
     info: GraphInfoSchema = Field(..., description="Graph metadata and configuration")
     nodes: list[NodeSchema] = Field(..., description="List of nodes in the graph")
     edges: list[EdgeSchema] = Field(..., description="List of edges in the graph")
+    conditional_edges: list[ConditionalEdgeSchema] = Field(
+        default_factory=list,
+        description="Conditional routes whose destinations are not known at export time",
+    )
 
 
 class ToolSchema(BaseModel):
