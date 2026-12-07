@@ -1043,7 +1043,7 @@ def test_audit_unknown_key_and_bad_values_are_errors() -> None:
     issues = validate_config({**base, "audit": {"enabled": True, "level": "full"}})
     assert _levels(issues, "audit.level") == ["error"]
     issues = validate_config({**base, "audit": {"enabled": "yes", "include_reads": 1}})
-    assert _levels(issues, "audit.enabled") == ["error"]
+    assert "error" in _levels(issues, "audit.enabled")
     assert _levels(issues, "audit.include_reads") == ["error"]
     for sinks in (["syslog"], [], "log", ["log", 3]):
         issues = validate_config({**base, "audit": {"enabled": True, "sinks": sinks}})

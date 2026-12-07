@@ -27,6 +27,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Changed
+
+- `10xgraph init --mode full` (alias `--template production`) now defaults storage to Postgres + Redis instead of memory. Pass `--storage memory` for the old default. The interactive storage question lists Postgres + Redis first and memory last. Quick mode is unchanged.
+- `10xgraph build` and `10xgraph config` warn when the audit log is off (`audit.enabled` is not `true`). `10xgraph audit` keeps its own audit log check, so the warning is not shown twice there.
+
 ## [1.1.0rc2] - 2026-12-01
 
 ### Added

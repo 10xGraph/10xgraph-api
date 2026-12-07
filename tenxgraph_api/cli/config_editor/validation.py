@@ -114,6 +114,15 @@ def production_readiness_warnings(config: dict) -> list[Issue]:
     out = _Collector()
     auth = _auth_is_on(config)
 
+    audit = config.get("audit")
+    if not isinstance(audit, dict) or audit.get("enabled") is not True:
+        out.warning(
+            "audit.enabled",
+            "The audit log is off, so access decisions and changes leave no record. Set "
+            '"audit": {"enabled": true} and ship the lines to storage you control before '
+            "production.",
+        )
+
     cache_store = config.get("cache_store")
     cache_store = cache_store if isinstance(cache_store, dict) else {}
     store_type = cache_store.get("type", "memory")

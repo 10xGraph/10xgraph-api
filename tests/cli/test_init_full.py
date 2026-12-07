@@ -93,10 +93,12 @@ def test_security_preset(auth: str, rate_limit: bool, revocation: bool, by: str)
 def test_full_defaults() -> None:
     context = _full()
     assert (context["storage"], context["auth"], context["cache_store"]) == (
-        "memory",
+        "postgres",
         "jwt",
-        "memory",
+        "redis",
     )
+    assert build_config(context, True)["cache_store"]["type"] == "redis"
+    assert _full(storage="memory")["cache_store"] == "memory"
     assert (context["evals"], context["tests"]) == (True, True)
     assert not any(context[k] for k in ("websocket", "ag_ui", "otel"))
 
@@ -120,7 +122,7 @@ def test_extras_flags_skip_template_dirs_and_set_config(tmp_path: Path) -> None:
     assert config["websocket"] == {"enabled": True}
     assert config["ag_ui"]["enabled"] is True
     api = template_vars(_full(websocket=True, ag_ui=True, otel=True))["api_requirement"]
-    assert api == "10xgraph-api[jwt,websocket,ag-ui,otel]>=1.0,<2.0"
+    assert api == "10xgraph-api[jwt,redis,websocket,ag-ui,otel]>=1.0,<2.0"
 
 
 # --- strip_blocks --------------------------------------------------------------------

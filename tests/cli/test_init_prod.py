@@ -85,14 +85,16 @@ def test_init_prod_skips_binary_template_artifacts() -> None:
     )
 
 
-def test_full_mode_defaults_to_memory_storage_and_jwt(tmp_path: Path) -> None:
-    """With no answers, Full scaffolds JWT, rate limits and in-memory storage."""
+def test_full_mode_with_memory_storage_and_jwt(tmp_path: Path) -> None:
+    """Full with --storage memory scaffolds JWT, rate limits and in-memory storage."""
     import json
     import tomllib
 
     target = tmp_path / "default-full"
     command = InitCommand(OutputFormatter(stream=io.StringIO()))
-    result = command.execute(path=str(target), agent_name="Default Full", mode="full", yes=True)
+    result = command.execute(
+        path=str(target), agent_name="Default Full", mode="full", storage="memory", yes=True
+    )
     assert result == 0
 
     config = json.loads((target / "10xgraph.json").read_text())
@@ -226,9 +228,9 @@ def test_interactive_full_asks_the_assistant_last(monkeypatch) -> None:
     ]
     assert context is not None
     assert context["setup_type"] == "production"
-    assert context["storage"] == "memory"
+    assert context["storage"] == "postgres"
     assert context["auth"] == "jwt"
-    assert context["cache_store"] == "memory"
+    assert context["cache_store"] == "redis"
     assert context["rate_limit"] is True
     assert context["token_revocation"] is True
     assert "id_generator" not in context
@@ -248,7 +250,7 @@ def test_interactive_full_writes_the_recommended_config(monkeypatch) -> None:
     assert check_auth_config(config, production=True) == []
     assert "id_generator" not in config
     assert config["cache_store"] == {
-        "type": "memory",
+        "type": "redis",
         "rate_limit": {
             "enabled": True,
             "requests": 100,

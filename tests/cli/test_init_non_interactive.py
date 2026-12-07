@@ -148,7 +148,11 @@ def test_websocket_off_by_default_and_not_installed(tmp_path: Path) -> None:
     target = tmp_path / "no-ws"
     command = InitCommand(OutputFormatter(stream=io.StringIO()))
     result = command.execute(
-        path=str(target), template="production", provider="openai", non_interactive=True
+        path=str(target),
+        template="production",
+        provider="openai",
+        storage="memory",
+        non_interactive=True,
     )
     assert result == 0
     assert _dependencies(target) == ["10xgraph[openai]>=1.0,<2.0", "10xgraph-api[jwt]>=1.0,<2.0"]
@@ -166,6 +170,7 @@ def test_websocket_on_adds_the_extra_and_enables_the_routes(tmp_path: Path) -> N
         template="production",
         auth="jwt",
         provider="anthropic",
+        storage="memory",
         websocket=True,
         non_interactive=True,
     )
@@ -281,7 +286,8 @@ def _written(tmp_path: Path, **kwargs) -> dict:
 
 
 def test_cache_store_choices(tmp_path: Path) -> None:
-    assert _written(tmp_path)["cache_store"]["type"] == "memory"
+    assert _written(tmp_path)["cache_store"]["type"] == "redis"
+    assert _written(tmp_path / "mem", storage="memory")["cache_store"]["type"] == "memory"
     assert _written(tmp_path / "p", storage="postgres")["cache_store"]["type"] == "redis"
     override = _written(tmp_path / "m", storage="postgres", cache_store="memory")
     assert override["cache_store"]["type"] == "memory"
@@ -301,7 +307,9 @@ def test_invalid_cache_store_lists_the_choices(tmp_path: Path) -> None:
 
 
 def test_rate_limit_off_and_token_revocation_off(tmp_path: Path) -> None:
-    store = _written(tmp_path / "a", rate_limit=False, token_revocation=False)["cache_store"]
+    store = _written(tmp_path / "a", storage="memory", rate_limit=False, token_revocation=False)[
+        "cache_store"
+    ]
     assert store == {"type": "memory"}
     store = _written(tmp_path / "b", token_revocation=False)["cache_store"]
     assert "token_revocation" not in store and store["rate_limit"]["enabled"] is True

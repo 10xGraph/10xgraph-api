@@ -248,11 +248,12 @@ class AuditCommand(BaseCommand):
         data = read_config_json(config_path)
         if data is None:
             return Diagnostic("Security", "pass", "no readable config to check")
-        # auth findings come from the shared auth rules (see _auth_check)
+        # auth findings come from the shared auth rules (see _auth_check), audit from
+        # _audit_log_check
         issues = [
             i
             for i in production_readiness_warnings(data)
-            if i["path"] not in ("auth", "authorization")
+            if i["path"] not in ("auth", "authorization") and not i["path"].startswith("audit")
         ]
         if not issues:
             return Diagnostic("Security", "pass", "no production-readiness warnings")

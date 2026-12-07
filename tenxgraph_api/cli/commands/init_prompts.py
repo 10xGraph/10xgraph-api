@@ -82,16 +82,16 @@ def ask_questions(  # noqa: PLR0911
     storage = prompts.select(
         "Where should state be stored?",
         [
-            Choice("memory", "Memory", "InMemoryCheckpointer, nothing to run locally"),
-            Choice("sqlite", "SQLite", "SqliteCheckpointer, one local file"),
             Choice("postgres", "Postgres + Redis", "PgCheckpointer, Redis cache store"),
             Choice(
                 "postgres-memory",
                 "Postgres + Redis + memory",
                 "PgCheckpointer and PgVectorStore for long-term memory",
             ),
+            Choice("sqlite", "SQLite", "SqliteCheckpointer, one local file"),
+            Choice("memory", "Memory", "InMemoryCheckpointer, nothing to run locally"),
         ],
-        default="memory",
+        default="postgres",
     )
     if storage is None:
         return None

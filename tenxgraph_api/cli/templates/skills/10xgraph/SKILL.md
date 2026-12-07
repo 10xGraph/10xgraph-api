@@ -32,7 +32,7 @@ Docs index: https://10xgraph.com/llms.txt. Every docs page has a markdown copy a
      --auth <jwt|custom|none> --storage <postgres|postgres-memory> --worker <none|redis> \
      --skills <claude|codex|github|standard|none> --yes --non-interactive
    ```
-   Always pass `--storage postgres` in full mode (the default is `memory`, which loses threads on restart) and `--skills` (non-interactive default is `none`). Extras only when asked: `--otel`, `--websocket`, `--ag-ui`, `--worker rabbitmq|kafka`. `init` writes `AGENTS.md` (the rules block) and `CLAUDE.md` (the line `@AGENTS.md`).
+   Full mode stores state in Postgres + Redis by default; pass `--storage memory` only for a throwaway try (it loses threads on restart). Always pass `--skills` (non-interactive default is `none`). Extras only when asked: `--otel`, `--websocket`, `--ag-ui`, `--worker rabbitmq|kafka`. `init` writes `AGENTS.md` (the rules block) and `CLAUDE.md` (the line `@AGENTS.md`).
 4. **Dependencies and secrets**: `pip install -e ".[test]"`, then `cp .env.example .env`. Never read, print or commit `.env`; ask the user to fill in the model key, `JWT_SECRET_KEY`, `DATABASE_URL`, `REDIS_URL`.
 5. **Add tools**: `graph/tools/<domain>.py`, passed in `tools=[...]` in `graph/agent.py`.
 6. **Compile once** at import: `app = agent.compile(checkpointer=..., callback_manager=...)` in `graph/agent.py`; `10xgraph.json` `"agent": "graph.agent:app"`.
@@ -353,6 +353,8 @@ Walk it with the user (`server/production-checklist`):
 - prompt-injection validators registered
 - `LOG_LEVEL=INFO`; a tracing backend in `observability`
 - `10xgraph audit` passes; deploy files from `10xgraph build`; exactly one scheduler
+
+What the framework enforces versus what the app owns: `production/shared-responsibility`.
 
 ## Tuned defaults: keep them
 
