@@ -476,7 +476,10 @@ agent = Agent(
   `<skill_content name="...">` tags plus a `<skill_resources>` file list.
 - `read_skill_resource(skill_name, path)` is registered when any skill bundles files. It reads any
   file in the skill directory as text (markdown, `.py`, `.sh`, JSON, ...); nothing is executed.
-- `mode="session", preload_from="FIELD"` injects the skill named by `state.FIELD` every call.
+- `mode="session", preload_from="FIELD"` injects the skills named by `state.FIELD` every call. The
+  value is a `str` or a `list[str]`. An entry `"<skill>"` preloads its SKILL.md; `"<skill>/<rel/path>"`
+  preloads one text file from the skill folder as `<skill_resource>`. Order kept, duplicates dropped,
+  bad entries skipped with a warning, paths confined to the skill folder.
 - Activated skills are recorded in `state.execution_meta.internal_data["active_skills"]` and are
   re-injected if context trimming drops their tool result.
 - 10xGraph extensions live in `metadata` as strings: `triggers: "a; b"`, `tags: "x, y"`,
