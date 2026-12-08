@@ -27,10 +27,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [1.1.0rc3] - 2026-12-08
+
+### Fixed
+
+- `GET /v1/graph` keeps conditional edges: the graph details now include a `conditional_edges` list (`source`, `targets_known`) for routes whose destinations are not known at export time. Needs the core fix in 1.1.0rc2.
 
 ### Changed
 
+- Requires `10xgraph>=1.1.0rc2,<2.0`.
+- The 10xGraph skill (`SKILL.md`, `cli-commands.md`) states that full mode stores state in Postgres + Redis by default and that `--storage memory` is only for a throwaway try.
+- The skill's `agents-and-tools.md` reference now describes `preload_from` taking a `str` or a `list[str]`, with `"<skill>"` and `"<skill>/<rel/path>"` entries.
 - `10xgraph init --mode full` (alias `--template production`) now defaults storage to Postgres + Redis instead of memory. Pass `--storage memory` for the old default. The interactive storage question lists Postgres + Redis first and memory last. Quick mode is unchanged.
 - `10xgraph build` and `10xgraph config` warn when the audit log is off (`audit.enabled` is not `true`). `10xgraph audit` keeps its own audit log check, so the warning is not shown twice there.
 
