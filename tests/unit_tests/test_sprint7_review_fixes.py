@@ -113,6 +113,7 @@ def _config(store_path, mismatch=False):
 
 async def _attach(config, mode, monkeypatch):
     from tenxgraph_api.src.app.core.config import settings as settings_mod
+    from tenxgraph_api.src.app.core.config.media_settings import MediaSettings, MediaStorageType
     from tenxgraph_api.src.app.loader import attach_all_modules
 
     # Build (or reuse) the cached settings before MODE changes, so no production Settings
@@ -126,7 +127,12 @@ async def _attach(config, mode, monkeypatch):
         patch("tenxgraph_api.src.app.loader.load_graph", return_value=graph),
         patch("tenxgraph_api.src.app.loader.apply_id_generator"),
         patch("tenxgraph_api.src.app.loader.load_store", return_value=_Store()),
-        patch("tenxgraph_api.src.app.core.config.media_settings.get_media_settings"),
+        patch(
+            "tenxgraph_api.src.app.core.config.media_settings.get_media_settings",
+            return_value=MediaSettings(  # type: ignore[call-arg]
+                MEDIA_STORAGE_TYPE=MediaStorageType.MEMORY
+            ),
+        ),
     ):
         return await attach_all_modules(config, container)
 

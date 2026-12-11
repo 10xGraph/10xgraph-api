@@ -61,12 +61,13 @@ class MediaService(_LinksMixin, _CachingMixin):
         self,
         settings: MediaSettings | None = None,
         checkpointer: BaseCheckpointer | None = None,
+        store: BaseMediaStore | None = None,
     ):
         from tenxgraph_api.src.app.core.config.media_settings import get_media_settings
 
         self._settings = settings or get_media_settings()
         self._checkpointer = checkpointer
-        self._store: BaseMediaStore | None = None
+        self._store = store
         # file_id -> extracted text
         self._extraction_cache = _BoundedCache(MAX_EXTRACTION_ENTRIES, MAX_EXTRACTION_CHARS)
         # file_id -> signed URL payload

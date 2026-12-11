@@ -27,6 +27,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- Files uploaded through `POST /v1/files/upload` now reach the model: the media store used by the upload route is bound as `BaseMediaStore` in the container, so the Agent resolves the same `graph://media/` references that the API saves.
+
 ## [1.1.0rc3] - 2026-12-08
 
 ### Fixed
