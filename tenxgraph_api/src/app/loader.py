@@ -12,6 +12,7 @@ from tenxgraph.core.graph.remote_tool import RemoteToolConfig as CoreRemoteToolC
 from tenxgraph.core.graph.utils.id_type_check import check_id_type
 from tenxgraph.core.graph.utils.tenant_check import check_tenant_columns
 from tenxgraph.storage.checkpointer import BaseCheckpointer
+from tenxgraph.storage.media.storage.base import BaseMediaStore
 from tenxgraph.storage.store import BaseStore
 from tenxgraph.utils.id_generator import (
     BaseIDGenerator,
@@ -587,8 +588,14 @@ async def attach_all_modules(
 
     media_settings = get_media_settings()
     container.bind_instance(MediaSettings, media_settings)
-    media_service = MediaService(settings=media_settings)
+    graph_media_store = getattr(graph, "media_store", None) or container.try_get(BaseMediaStore)
+    media_service = MediaService(settings=media_settings, store=graph_media_store)
     container.bind_instance(MediaService, media_service)
+    media_store = media_service.store
+    container.bind_instance(BaseMediaStore, media_store)
+    container.bind_instance("media_store", media_store)
+    container.bind_instance("BaseMediaStore", media_store)
+    logger.info("Media store: %s", type(media_store).__name__)
 
     logger.debug("Container loaded")
     if logger.isEnabledFor(logging.DEBUG):
